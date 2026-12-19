@@ -216,9 +216,9 @@ export default function MyDayPage() {
       <div className="relative overflow-hidden rounded-2xl bg-navy p-6 text-white shadow-sm sm:p-8">
         <div className="pointer-events-none absolute inset-0 sidebar-glow opacity-90" aria-hidden />
         <svg className="decor-spin pointer-events-none absolute -right-16 -top-16 h-64 w-64 opacity-40" viewBox="0 0 200 200" fill="none" aria-hidden>
-          <circle cx="100" cy="100" r="60" stroke="#f2613f" strokeOpacity=".6" />
-          <circle cx="100" cy="100" r="85" stroke="#f2613f" strokeOpacity=".3" strokeDasharray="3 8" />
-          <circle cx="160" cy="100" r="5" fill="#f2613f" />
+          <circle cx="100" cy="100" r="60" stroke="#ffbb21" strokeOpacity=".6" />
+          <circle cx="100" cy="100" r="85" stroke="#ffbb21" strokeOpacity=".3" strokeDasharray="3 8" />
+          <circle cx="160" cy="100" r="5" fill="#ffbb21" />
         </svg>
         <div className="relative">
           <p className="text-xs font-medium text-white/60">

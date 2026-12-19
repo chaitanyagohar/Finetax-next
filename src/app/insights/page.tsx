@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   BadgeIndianRupee,
   Clock3,
@@ -37,6 +37,7 @@ type StaffRow = {
 };
 type Profit = { clients: ClientRow[]; staff: StaffRow[]; working_days: number };
 type Unbilled = {
+  task_id: string | null;
   id: string;
   client_id: string;
   client_label: string;
@@ -89,7 +90,9 @@ function InsightsPage() {
   const user = useCurrentUser();
   const router = useRouter();
   const [supabase] = useState(() => createClient());
-  const [tab, setTab] = useState<Tab>("profit");
+  const requestedTask = useSearchParams().get("billingTask");
+  const billingTask = requestedTask && /^[0-9a-f-]{36}$/i.test(requestedTask) ? requestedTask : null;
+  const [tab, setTab] = useState<Tab>(billingTask ? "unbilled" : "profit");
   const [period, setPeriod] = useState("quarter");
   const [profit, setProfit] = useState<Profit | null>(null);
   const [unbilled, setUnbilled] = useState<Unbilled[] | null>(null);
@@ -115,10 +118,11 @@ function InsightsPage() {
   }, [supabase, from, to]);
 
   const loadUnbilled = useCallback(async () => {
-    const { data, error } = await supabase.rpc("unbilled_time");
+    const query = supabase.rpc("unbilled_time");
+    const { data, error } = await (billingTask ? query.eq("task_id", billingTask) : query);
     if (error) setNotice({ tone: "bad", text: error.message });
     setUnbilled((data || []) as Unbilled[]);
-  }, [supabase]);
+  }, [supabase, billingTask]);
 
   const loadRates = useCallback(async () => {
     const [m, r] = await Promise.all([supabase.rpc("firm_members"), supabase.from("member_rates").select("user_id, bill_rate, cost_rate")]);
@@ -154,6 +158,7 @@ function InsightsPage() {
   const unbilledByClient = useMemo(() => {
     const map = new Map<string, { client_id: string; client: string; rows: Unbilled[]; hours: number; value: number }>();
     for (const r of unbilled || []) {
+      if (billingTask && r.task_id !== billingTask) continue;
       const g = map.get(r.client_id) || { client_id: r.client_id, client: r.client_label, rows: [], hours: 0, value: 0 };
       g.rows.push(r);
       g.hours += Number(r.hours);
@@ -161,7 +166,7 @@ function InsightsPage() {
       map.set(r.client_id, g);
     }
     return [...map.values()].sort((a, b) => b.value - a.value);
-  }, [unbilled]);
+  }, [unbilled, billingTask]);
 
   const noRates = members.length > 0 && Object.values(rates).every((r) => !Number(r.bill) && !Number(r.cost));
 
@@ -349,10 +354,14 @@ function InsightsPage() {
               </label>
             }
           >
+            {billingTask && <div className="flex flex-wrap items-center justify-between gap-3 bg-accent-soft p-4 text-sm">
+              <span>Showing this month-close task only. Check the time entries before drafting.</span>
+              <a href="/insights" className="font-semibold underline">Clear task filter</a>
+            </div>}
             {unbilled === null ? (
               <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-12" />)}</div>
             ) : unbilledByClient.length === 0 ? (
-              <EmptyState title="Everything billable has been invoiced" hint="Time logged as billable against a client, from the last 12 months, shows here until it is invoiced." />
+              <EmptyState title={billingTask ? "No unbilled time for this task" : "No unbilled entries"} hint="Billable time for a client appears here for 12 months or until it is invoiced." />
             ) : (
               <ul className="divide-y divide-border">
                 {unbilledByClient.map((g) => {
@@ -368,7 +377,7 @@ function InsightsPage() {
                             {hrs(g.hours)} · {formatINR(g.value)} · oldest {formatDate(g.rows[0]?.log_date)}
                           </p>
                         </div>
-                        <button type="button" hidden={!isAdmin} onClick={() => invoiceClient(g.client_id, g.rows)} disabled={invoicing === g.client_id} className={btn.primary}>
+                        <button type="button" hidden={!isAdmin} onClick={() => invoiceClient(g.client_id, g.rows)} disabled={!!invoicing || (picked.size > 0 && chosen.length === 0)} className={btn.primary}>
                           {invoicing === g.client_id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Receipt className="h-3.5 w-3.5" />}
                           Draft invoice{chosen.length ? ` for ${chosen.length} entr${chosen.length === 1 ? "y" : "ies"}` : ""} · {formatINR(value)}
                         </button>

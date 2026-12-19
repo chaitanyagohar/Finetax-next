@@ -1,7 +1,7 @@
 function cell(value: unknown): string {
   const s = value === null || value === undefined ? "" : String(value);
-  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
-  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  const safe = /^(?:[\t\r\n]|[\s\uFEFF]*[=+\-@])/.test(s) ? `'${s}` : s;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 /** Downloads rows as a CSV file in the browser. */

@@ -13,15 +13,15 @@ import { headers } from "next/headers";
 
 // Served from the repo so builds and pages never depend on fonts.googleapis.com.
 const geist = localFont({
-  src: "../fonts/geist-variable.woff2",
+  src: "../fonts/DM-Sans.woff2",
   weight: "100 900",
   variable: "--font-geist",
   display: "swap",
 });
 
 const geistMono = localFont({
-  src: "../fonts/geist-mono-variable.woff2",
-  weight: "100 900",
+  src: "../fonts/DM-Mono.woff2",
+  weight: "400",
   variable: "--font-geist-mono",
   display: "swap",
 });
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f172a",
+  themeColor: "#21192b",
 };
 
 const DEFAULT_STAFF_MODULES = ["leads", "tasks", "time_tracking"];
@@ -62,7 +62,7 @@ export default async function RootLayout({
 }>) {
   // Client portal pages, and the two-step code page (nothing of the firm opens before it): no staff shell
   const path = (await headers()).get("x-pathname") || "";
-  if (path.startsWith("/portal") || path === "/verify" || path.startsWith("/verify/")) {
+  if (path === "/preview" || path.startsWith("/portal") || path === "/verify" || path.startsWith("/verify/")) {
     return (
       <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
         <body className="m-0 bg-background p-0 text-text-main antialiased">{children}</body>

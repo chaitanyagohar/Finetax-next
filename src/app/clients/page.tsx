@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -124,6 +124,7 @@ function parseCSV(raw: string): string[][] {
       field += ch;
     }
   }
+  if (inQuotes) throw new Error("A quoted field is unfinished. Check the CSV and try again.");
   if (field !== "" || row.length) {
     row.push(field);
     rows.push(row);
@@ -134,7 +135,7 @@ function parseCSV(raw: string): string[][] {
 /** Escapes a value for CSV and blocks spreadsheet formula injection. */
 function csvCell(value: unknown): string {
   let s = String(value ?? "");
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  if (/^(?:[\t\r\n]|[\s\uFEFF]*[=+\-@])/.test(s)) s = "'" + s;
   return `"${s.replace(/"/g, '""')}"`;
 }
 
@@ -200,6 +201,8 @@ interface ImportRow {
 export default function ClientsPage() {
   const currentUser = useCurrentUser();
   const isAdmin = !!currentUser?.isAdmin;
+  const canExport = isAdmin || !!currentUser?.permissions?.includes("export_data");
+  const [directoryReady, setDirectoryReady] = useState(false);
   const [rowLimit, setRowLimit] = useState(ROW_PAGE);
   const [supabase] = useState(() => createClient());
 
@@ -252,6 +255,10 @@ export default function ClientsPage() {
   const [loadingSnapshot, setLoadingSnapshot] = useState(false);
 
   // CSV Import State
+  const fileRead = useRef(0);
+  const importLock = useRef(false);
+  const [sheet, setSheet] = useState<string[][]>([]);
+  const [columns, setColumns] = useState<string[]>([]);
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [importRows, setImportRows] = useState<ImportRow[] | null>(null);
   const [importError, setImportError] = useState("");
@@ -286,6 +293,7 @@ export default function ClientsPage() {
   }
 
   async function fetchClients(showSpinner = true) {
+    setDirectoryReady(false);
     if (showSpinner) setLoading(true);
 
     const [cRes, bRes, pRes] = await Promise.all([
@@ -295,7 +303,10 @@ export default function ClientsPage() {
     ]);
 
     if (cRes.error) showToast("error", "Could not load clients. Please refresh the page.");
-    else setClients(cRes.data);
+    else {
+      setClients(cRes.data);
+      setDirectoryReady(true);
+    }
     if (pRes.data) setTeam(pRes.data as any[]);
     if (!bRes.error) {
       const rows = (bRes.data || []) as { client_id: string; balance: number }[];
@@ -681,6 +692,7 @@ export default function ClientsPage() {
   }
 
   function exportClients() {
+    if (!canExport) return;
     const headers = ["Organization Name", "Name", "Type", "PAN", "GSTIN", "Email", "Phone", "State", "Address", "Status", "Relationship Manager", "Outstanding", "Notes"];
     const lines = filteredClients.map((c) =>
       [
@@ -705,7 +717,21 @@ export default function ClientsPage() {
     logAuditEvent("EXPORT_CLIENTS", "CLIENTS", undefined, { count: filteredClients.length });
   }
 
+  function closeImport() {
+    if (importLock.current) return;
+    fileRead.current++;
+    setIsImportModalOpen(false);
+    setCsvFile(null);
+    setSheet([]);
+    setColumns([]);
+    setImportRows(null);
+    setImportError("");
+  }
+
   function openImport() {
+    fileRead.current++;
+    setSheet([]);
+    setColumns([]);
     setImportCount(null);
     setCsvFile(null);
     setImportRows(null);
@@ -714,6 +740,10 @@ export default function ClientsPage() {
   }
 
   async function handleFileSelect(file: File | null) {
+    if (importLock.current) return;
+    const currentRead = ++fileRead.current;
+    setSheet([]);
+    setColumns([]);
     setCsvFile(file);
     setImportRows(null);
     setImportError("");
@@ -729,15 +759,37 @@ export default function ClientsPage() {
       if (rows.length < 2) throw new Error("The file is empty or has no data rows below the header.");
       if (rows.length - 1 > MAX_IMPORT_ROWS) throw new Error(`Please import at most ${MAX_IMPORT_ROWS} clients at a time.`);
 
-      const headerKeys = rows[0].map((h) => HEADER_MAP[h.toLowerCase().replace(/[^a-z]/g, "")] || "");
-      if (!headerKeys.includes("name")) throw new Error('A "Name" column is required. Please use the template headers.');
+      if (currentRead !== fileRead.current) return;
+      if (rows.some(row => row.length > 128)) throw Error("Select up to 128 columns in your spreadsheet.");
+      const headerKeys = rows[0].map(h => {
+        const key = h.toLowerCase().replace(/[^a-z]/g, "");
+        return Object.hasOwn(HEADER_MAP, key) ? HEADER_MAP[key] : "";
+      });
+      setSheet(rows);
+      reviewColumns(rows, headerKeys);
+    } catch (err: unknown) {
+      if (currentRead === fileRead.current) setImportError(err instanceof Error ? err.message : "Could not read this file.");
+    }
+  }
 
+  function reviewColumns(rows: string[][], headerKeys: string[]) {
+    setColumns(headerKeys);
+    setImportRows(null);
+    setImportError("");
+    const mapped = headerKeys.filter(Boolean);
+    if (!mapped.includes("name")) return setImportError("Match one column to Client name to continue.");
+    if (new Set(mapped).size !== mapped.length) return setImportError("Two columns use the same field. Keep one and skip the other.");
+    try {
       const live = clients.filter((c) => statusOf(c) !== "Merged");
       const existingPan = new Set(live.map((c) => (c.pan || "").toUpperCase()).filter(Boolean));
       const existingGstin = new Set(live.map((c) => (c.gstin || "").toUpperCase()).filter(Boolean));
       const existingPhone = new Set(live.map((c) => String(c.phone || "").replace(/\D/g, "").slice(-10)).filter((p) => p.length === 10));
       const existingOrg = new Set(live.map((c) => String(c.organization_name || "").trim().toLowerCase()).filter(Boolean));
       const seenGstin = new Set<string>();
+      const identity = (name?:string|null, org?:string|null, email?:string|null, phone?:string|null) =>
+        JSON.stringify([name,org,email,phone].map(value => (value || "").trim().toLowerCase()));
+      const existing = new Set(live.filter(c => c.email || c.phone).map(c => identity(c.name,c.organization_name,c.email,c.phone)));
+      const seen = new Set<string>();
 
       const parsed: ImportRow[] = rows.slice(1).map((cells, idx) => {
         const data: Record<string, string> = {};
@@ -752,6 +804,12 @@ export default function ClientsPage() {
         const warnings: string[] = [];
 
         if (!data.name) errors.push("Name is missing");
+        const key = identity(data.name,data.organization_name,data.email,data.phone);
+        const fingerprint = JSON.stringify(Object.entries(data).sort(([a],[b]) => a.localeCompare(b)));
+        if (seen.has(fingerprint)) errors.push("Repeated row");
+        seen.add(fingerprint);
+        if (!data.gstin && !data.pan && existing.has(key)) errors.push("Matching name and contact already in directory");
+        if (cells.slice(headerKeys.length).some(v => v.trim())) errors.push("Extra data without a header");
         if (data.pan && !PAN_RE.test(data.pan)) errors.push("Invalid PAN");
         if (data.gstin && !GSTIN_RE.test(data.gstin)) errors.push("Invalid GSTIN");
         if (data.tan) data.tan = data.tan.toUpperCase().replace(/\s/g, "");
@@ -795,10 +853,12 @@ export default function ClientsPage() {
   }
 
   async function handleCSVImport() {
-    if (!importRows) return;
+    if (!directoryReady || !importRows) return;
     const valid = importRows.filter((r) => r.errors.length === 0);
     if (!valid.length) return setImportError("There are no valid rows to import.");
 
+    if (importLock.current) return;
+    importLock.current = true;
     setImporting(true);
     setImportError("");
 
@@ -818,25 +878,27 @@ export default function ClientsPage() {
         notes: r.data.notes || "",
       }));
 
-      let inserted = 0;
-      for (let i = 0; i < records.length; i += 200) {
-        const chunk = records.slice(i, i + 200);
-        const { error } = await supabase.from("clients").insert(chunk);
-        if (error) throw new Error(`Stopped after ${inserted} clients: ${error.message}`);
-        inserted += chunk.length;
-      }
-
+      // One PostgREST insert is atomic. Never retry chunks after an uncertain response.
+      const { error } = await supabase.from("clients").insert(records);
+      if (error) throw Error("Could not confirm the import. Check your directory before trying again.");
+      const inserted = records.length;
       logAuditEvent("BULK_IMPORT_CLIENTS", "CLIENTS", undefined, {
         count: inserted,
         skipped: importRows.length - valid.length,
-        file: csvFile?.name,
       });
       setImportCount(inserted);
+      setSheet([]);
+      setCsvFile(null);
+      setImportRows(null);
       fetchClients(false);
     } catch (err: any) {
+      setImportRows(null);
+      setColumns([]);
+      setSheet([]);
       setImportError(err?.message || "Import failed.");
       fetchClients(false);
     } finally {
+      importLock.current = false;
       setImporting(false);
     }
   }
@@ -887,18 +949,20 @@ export default function ClientsPage() {
               <Copy className="h-4 w-4 text-violet-600" /> Find duplicates
             </button>
           )}
-          <button
+          {canExport && <button
             type="button"
             onClick={exportClients}
             disabled={filteredClients.length === 0}
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold transition hover:bg-surface-alt disabled:opacity-50 lg:flex-none"
           >
             <Download className="h-4 w-4 text-navy" /> Export
-          </button>
+          </button>}
           <button
             type="button"
             data-tour="clients-import"
             onClick={openImport}
+            disabled={!directoryReady}
+            title={directoryReady ? undefined : "Load the directory to check for duplicate clients"}
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold transition hover:bg-surface-alt lg:flex-none"
           >
             <Upload className="h-4 w-4 text-navy" /> Import (Excel, CSV, Tally)
@@ -1081,8 +1145,8 @@ export default function ClientsPage() {
       {isImportModalOpen && (
         <Modal
           title="Client database import"
-          subtitle="Columns are matched by header name, so their order does not matter."
-          onClose={() => !importing && setIsImportModalOpen(false)}
+          subtitle="Match the columns from your existing spreadsheet. Only client name is required."
+          onClose={closeImport}
           maxWidth="max-w-3xl"
           footer={
             importCount === null ? (
@@ -1093,7 +1157,7 @@ export default function ClientsPage() {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => setIsImportModalOpen(false)}
+                    onClick={closeImport}
                     disabled={importing}
                     className="rounded-lg border border-border px-4 py-2 text-xs font-semibold transition hover:bg-surface-alt"
                   >
@@ -1102,11 +1166,11 @@ export default function ClientsPage() {
                   <button
                     type="button"
                     onClick={handleCSVImport}
-                    disabled={importing || validImportCount === 0}
+                    disabled={!directoryReady || importing || validImportCount === 0}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-navy px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-navy-light disabled:opacity-50"
                   >
                     {importing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    {importing ? "Importing..." : `Import ${validImportCount} Clients`}
+                    {importing ? "Importing..." : `Import ${validImportCount} ${validImportCount === 1 ? "client" : "clients"}`}
                   </button>
                 </div>
               </div>
@@ -1117,11 +1181,11 @@ export default function ClientsPage() {
             <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-6 text-center">
               <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" />
               <p className="text-base font-semibold text-emerald-800">Import successful</p>
-              <p className="text-sm text-emerald-700">{importCount} clients have been added to your master database.</p>
-              {isAdmin && <p className="text-xs text-emerald-700">Tip: run &quot;Find Duplicates&quot; to check the imported records.</p>}
+              <p className="text-sm text-emerald-700">{importCount} {importCount === 1 ? "client was" : "clients were"} added to the directory.</p>
+              {isAdmin && <p className="text-xs text-emerald-700">Use &quot;Find duplicates&quot; to check for similar records.</p>}
               <button
                 type="button"
-                onClick={() => setIsImportModalOpen(false)}
+                onClick={closeImport}
                 className="mt-2 w-full rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
               >
                 Continue
@@ -1130,9 +1194,9 @@ export default function ClientsPage() {
           ) : (
             <div className="space-y-4">
               <div className="space-y-1 rounded-lg border border-border bg-surface-alt p-3 text-xs text-text-muted">
-                <p>1. Download the template. Only the <span className="font-semibold text-text-main">Name</span> column is required.</p>
-                <p>2. Fill in your client data. Commas inside addresses are fine.</p>
-                <p>3. Choose the file to preview it. Rows with errors are skipped, and nothing is saved until you click Import.</p>
+                <p>1. Choose your Excel, CSV or Tally export. You can also start with our template.</p>
+                <p>2. Check the matching fields below. Skipped columns stay out of Duesk.</p>
+                <p>3. Review the rows before saving. Rows with errors will be skipped.</p>
               </div>
 
               <div className="flex flex-col gap-3 sm:flex-row">
@@ -1145,10 +1209,27 @@ export default function ClientsPage() {
                 </button>
                 <label className="flex flex-1 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-navy/40 px-3 py-2 text-xs font-semibold text-navy transition hover:bg-navy/5">
                   <FileSpreadsheet className="h-4 w-4" />
-                  <span className="truncate">{csvFile ? csvFile.name : "Choose CSV file..."}</span>
-                  <input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => handleFileSelect(e.target.files?.[0] || null)} />
+                  <span className="truncate">{csvFile ? csvFile.name : "Choose Excel or CSV…"}</span>
+                  <input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={importing} className="sr-only" onChange={(e) => { void handleFileSelect(e.target.files?.[0] || null); e.target.value = ""; }} />
                 </label>
               </div>
+
+              {sheet.length > 0 && <details open className="rounded-lg border border-border p-3">
+                <summary className="cursor-pointer text-sm font-semibold">Match columns · {columns.filter(Boolean).length} of {columns.length} selected</summary>
+                <div className="mt-3 grid max-h-60 gap-2 overflow-y-auto">
+                  {sheet[0].map((name,i) =>
+                    <label key={i} className="grid grid-cols-2 items-center gap-3 text-xs">
+                      <span className="truncate">{name || "Column " + (i+1)}</span>
+                      <select className={inputClass} disabled={importing} value={columns[i] || ""}
+                        onChange={e=>reviewColumns(sheet, columns.map((key,n)=> i===n ? e.target.value : key))}>
+                        <option value="">Skip column</option>
+                        {Array.from(new Set(Object.values(HEADER_MAP))).map(k=><option key={k} value={k}>
+                          {MERGE_FIELDS.find(f=>f.key===k)?.label || k.toUpperCase()}
+                        </option>)}
+                      </select>
+                    </label>)}
+                </div>
+              </details>}
 
               {importError && (
                 <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger/20 bg-danger/10 p-3 text-xs font-medium text-danger">

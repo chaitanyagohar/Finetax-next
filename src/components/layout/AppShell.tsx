@@ -29,7 +29,7 @@ export default function AppShell({ user, children }: { user: SessionUser; childr
 
   return (
     <UserProvider value={user}>
-      <div className="flex h-screen w-screen overflow-hidden bg-background">
+      <div className="flex h-dvh w-full overflow-hidden bg-background">
         <Suspense fallback={null}>
           <NavigationProgress />
         </Suspense>
