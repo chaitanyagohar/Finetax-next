@@ -13,4 +13,5 @@ PSQL=(psql "$@")
 # A Supabase dump has a few lines a plain Postgres can't run (the public schema already exists, newer privileges); they don't matter here
 "${PSQL[@]}" -d "$DB" -q -f "$DUMP" 2>&1 | grep "ERROR" | grep -v "already exists\|maintain"
 "${PSQL[@]}" -d "$DB" -q -v ON_ERROR_STOP=1 -f "$HERE/01_two_firms.sql" || exit 1
-"${PSQL[@]}" -d "$DB" -qAt -v ON_ERROR_STOP=1 -f "$HERE/10_isolation.sql"
+"${PSQL[@]}" -d "$DB" -qAt -v ON_ERROR_STOP=1 -f "$HERE/10_isolation.sql" || exit 1
+"${PSQL[@]}" -d "$DB" -qAt -v ON_ERROR_STOP=1 -f "$HERE/11_payment_reporting.sql"

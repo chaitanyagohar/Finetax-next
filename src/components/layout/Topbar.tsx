@@ -116,6 +116,8 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
   const [openMenu, setOpenMenu] = useState<"notifications" | "user" | null>(null);
   const [counts, setCounts] = useState<Counts | null>(null);
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
+  const [feedError, setFeedError] = useState(false);
+  const [marking, setMarking] = useState(false);
   const [unread, setUnread] = useState(0);
   const [toast, setToast] = useState<NotificationRow | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -189,6 +191,11 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
         .limit(30),
       supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", user.id).is("read_at", null),
     ]);
+    if (listRes.error || countRes.error) {
+      setFeedError(true);
+      return;
+    }
+    setFeedError(false);
     setNotifications((listRes.data || []) as NotificationRow[]);
     setUnread(countRes.count || 0);
   }, [supabase, user.id]);
@@ -256,16 +263,24 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
       const now = new Date().toISOString();
       setNotifications((list) => list.map((x) => (x.id === n.id ? { ...x, read_at: now } : x)));
       setUnread((u) => Math.max(0, u - 1));
-      await supabase.from("notifications").update({ read_at: now }).eq("id", n.id);
+      const { error } = await supabase.from("notifications").update({ read_at: now }).eq("id", n.id).eq("user_id",user.id);
+      if (error) await loadNotifications();
     }
-    if (n.link) router.push(n.link);
+    if (n.link?.startsWith("/")) {
+      try {
+        const url = new URL(n.link, window.location.origin);
+        if (url.origin === window.location.origin) router.push(url.pathname + url.search + url.hash);
+      } catch { /* A malformed notification must not prevent the others opening. */ }
+    }
   }
 
   async function markAllRead() {
-    const now = new Date().toISOString();
-    setNotifications((list) => list.map((x) => ({ ...x, read_at: x.read_at || now })));
-    setUnread(0);
-    await supabase.from("notifications").update({ read_at: now }).eq("user_id", user.id).is("read_at", null);
+    if (marking) return;
+    setMarking(true);
+    const { error } = await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", user.id).is("read_at", null);
+    if (error) setFeedError(true);
+    else await loadNotifications();
+    setMarking(false);
   }
 
   /* ---------- Close dropdowns on outside click / Escape ---------- */
@@ -323,7 +338,7 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
         </div>
 
         {/* Right: search, notifications, user */}
-        <div className="flex items-center gap-2" ref={menuRef}>
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2" ref={menuRef}>
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
@@ -337,8 +352,8 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
 
           <WhatsNew />
 
-          {/* Notifications */}
-          <div className="relative">
+          {/* On phones anchor both edges to the full header, not the bell. */}
+          <div className="sm:relative">
             <button
               type="button"
               onClick={() => {
@@ -347,6 +362,7 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
               }}
               className="relative rounded-md p-1.5 text-text-muted transition hover:bg-surface-alt hover:text-text-main"
               aria-label={`Notifications${unread > 0 ? ` (${unread} unread)` : ""}`}
+              aria-controls={openMenu === "notifications" ? "notification-feed" : undefined}
               aria-expanded={openMenu === "notifications"}
             >
               <Bell className="h-5 w-5" />
@@ -358,28 +374,28 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
             </button>
 
             {openMenu === "notifications" && (
-              <div className="absolute right-0 top-full z-50 mt-2 w-[22rem] origin-top-right animate-pop-in max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-surface shadow-xl">
-                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <div id="notification-feed" role="region" aria-label="Notifications" className="absolute inset-x-3 top-full z-50 mt-2 max-h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain sm:left-auto sm:right-0 sm:w-[26rem] origin-top-right animate-pop-in rounded-xl border border-border bg-surface shadow-xl">
+                <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-1 border-b border-border bg-surface px-3 py-2">
                   <div>
                     <p className="text-sm font-semibold text-text-main">Notifications</p>
                     <p className="text-[11px] text-text-muted">{unread > 0 ? `${unread} unread` : "You're all caught up"}</p>
                   </div>
                   {unread > 0 && (
-                    <button type="button" onClick={markAllRead} className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:underline">
+                    <button type="button" onClick={markAllRead} disabled={marking} className="inline-flex min-h-10 items-center gap-1 text-[11px] font-semibold text-navy hover:underline">
                       <CheckCheck className="h-3.5 w-3.5" /> Mark all read
                     </button>
                   )}
                 </div>
 
                 {/* Action items */}
-                <div className={actionItems.length ? "flex gap-1.5 border-b border-border px-3 py-2" : "hidden"}>
+                <div className={actionItems.length ? "flex flex-wrap gap-1.5 border-b border-border px-3 py-2" : "hidden"}>
                   {actionItems.map((a) => {
                     const Icon = a.icon;
                     return (
                       <Link
                         key={a.key}
                         href={a.href}
-                        className={`flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-semibold transition hover:opacity-80 ${a.style}`}
+                        className={`flex min-h-9 flex-auto items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition hover:opacity-80 ${a.style}`}
                         title={a.label}
                       >
                         <Icon className="h-3 w-3" />
@@ -391,8 +407,10 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
                 </div>
 
                 {/* Feed */}
-                <div className="max-h-96 overflow-y-auto">
-                  {notifications.length === 0 ? (
+                <div className="max-h-none sm:max-h-[min(24rem,60dvh)] sm:overflow-y-auto">
+                  {feedError ? (
+                    <div role="alert" className="p-4 text-xs">Couldn’t refresh notifications. <button onClick={loadNotifications} className="font-semibold underline">Try again</button></div>
+                  ) : notifications.length === 0 ? (
                     <p className="px-4 py-8 text-center text-xs text-text-muted">No notifications yet.</p>
                   ) : (
                     notifications.map((n) => {
@@ -411,8 +429,8 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
                             <Icon className="h-3.5 w-3.5" />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className={`block truncate ${n.read_at ? "font-medium text-text-main" : "font-semibold text-navy"}`}>{n.title}</span>
-                            {n.body && <span className="line-clamp-2 block text-[11px] text-text-muted">{n.body}</span>}
+                            <span className={`block [overflow-wrap:anywhere] ${n.read_at ? "font-medium text-text-main" : "font-semibold text-navy"}`}>{n.title}</span>
+                            {n.body && <span className="block [overflow-wrap:anywhere] text-[11px] text-text-muted">{n.body}</span>}
                             <span className="mt-0.5 block text-[10px] text-text-muted">{timeAgo(n.created_at)}</span>
                           </span>
                           {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-navy" />}
@@ -444,7 +462,7 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
             </button>
 
             {openMenu === "user" && (
-              <div className="absolute right-0 top-full z-50 mt-2 w-64 origin-top-right overflow-hidden rounded-xl border border-border bg-surface shadow-xl animate-pop-in">
+              <div className="absolute right-0 top-full z-50 mt-2 w-64 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-5rem)] origin-top-right overflow-y-auto rounded-xl border border-border bg-surface shadow-xl animate-pop-in">
                 <div className="border-b border-border px-4 py-3">
                   <ImagePicker
                     endpoint="/api/profile/avatar"
@@ -514,7 +532,7 @@ export default function Topbar({ user, onMenuClick }: TopbarProps) {
       {!user.isPlatformHome && <HelpLauncher />}
 
       {/* New-notification toast */}
-      {toast && (
+      {toast && !openMenu && (
         <div className="fixed right-4 top-16 z-[70] w-80 max-w-[calc(100vw-2rem)] animate-scale-in">
           <div className="flex items-start gap-3 rounded-xl border border-border bg-surface p-3 shadow-xl">
             {(() => {

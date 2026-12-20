@@ -216,9 +216,9 @@ export default function MyDayPage() {
       <div className="relative overflow-hidden rounded-2xl bg-navy p-6 text-white shadow-sm sm:p-8">
         <div className="pointer-events-none absolute inset-0 sidebar-glow opacity-90" aria-hidden />
         <svg className="decor-spin pointer-events-none absolute -right-16 -top-16 h-64 w-64 opacity-40" viewBox="0 0 200 200" fill="none" aria-hidden>
-          <circle cx="100" cy="100" r="60" stroke="#f2613f" strokeOpacity=".6" />
-          <circle cx="100" cy="100" r="85" stroke="#f2613f" strokeOpacity=".3" strokeDasharray="3 8" />
-          <circle cx="160" cy="100" r="5" fill="#f2613f" />
+          <circle cx="100" cy="100" r="60" stroke="#ffbb21" strokeOpacity=".6" />
+          <circle cx="100" cy="100" r="85" stroke="#ffbb21" strokeOpacity=".3" strokeDasharray="3 8" />
+          <circle cx="160" cy="100" r="5" fill="#ffbb21" />
         </svg>
         <div className="relative">
           <p className="text-xs font-medium text-white/60">
@@ -268,9 +268,14 @@ export default function MyDayPage() {
           }
         >
           {loading ? (
-            <div className="space-y-2 p-4">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="skeleton h-12" />
+            <div role="status" aria-label="Loading your tasks">
+              <div className="skeleton mx-4 my-3 h-3 w-24" />
+              {[0, 1, 2, 3].map(i => (
+                <div key={i} className="flex items-center gap-3 border-t border-border px-4 py-3">
+                  <div className="skeleton h-4 w-4 rounded-full" />
+                  <div className="flex-1 space-y-2"><div className="skeleton h-3 w-3/4" /><div className="skeleton h-3 w-1/2" /></div>
+                  <div className="skeleton h-7 w-12" />
+                </div>
               ))}
             </div>
           ) : (mine || []).length === 0 ? (

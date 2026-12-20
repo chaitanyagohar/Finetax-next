@@ -95,7 +95,7 @@ export default function LoginPage() {
 
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to your Duesk workspace">
-      <form onSubmit={handleLogin} className="space-y-5">
+      <form className="duesk-login space-y-5" onSubmit={handleLogin}>
         {notice && (
           <div role="status" className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
@@ -112,7 +112,7 @@ export default function LoginPage() {
 
         <div>
           <label htmlFor="email" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-text-muted">
-            Official Email
+            Work email
           </label>
           <div className="relative">
             <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
@@ -121,7 +121,6 @@ export default function LoginPage() {
               type="email"
               required
               autoComplete="username"
-              autoFocus
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-lg border border-border bg-surface py-2.5 pl-10 pr-3 text-sm shadow-sm outline-none transition focus:border-navy focus:ring-2 focus:ring-navy/15"
@@ -164,6 +163,11 @@ export default function LoginPage() {
           </Link>
         </p>
       </form>
+      <div className="mt-7 border-t border-border pt-5 text-center">
+        <a href="/preview" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-navy hover:underline">
+          Explore a sample practice <span aria-hidden="true">→</span>
+        </a>
+      </div>
     </AuthLayout>
   );
 }

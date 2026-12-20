@@ -25,7 +25,7 @@ import {
   Users,
   Clock,
 } from "lucide-react";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { PendingCards, PendingRows } from "@/components/ui/Skeleton";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAll } from "@/lib/supabase/fetchAll";
 import { Lead, Profile, Client } from "@/types/database";
@@ -834,13 +834,11 @@ function LeadsPage() {
             )}
           </div>
           <span className="text-[11px] text-text-muted lg:ml-auto">
-            Showing {filteredLeads.length} of {leads.length}
+            {loading ? "Loading…" : `Showing ${filteredLeads.length} of ${leads.length}`}
           </span>
         </div>
 
-        {loading ? (
-          <ListSkeleton label="Loading enquiries & leads" />
-        ) : filteredLeads.length === 0 ? (
+        {!loading && filteredLeads.length === 0 ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <EmptyArt />
             <p className="text-xs text-text-muted">{hasFilters ? "No leads match these filters." : "No enquiries yet. Add your first lead."}</p>
@@ -848,6 +846,7 @@ function LeadsPage() {
         ) : (
           <>
           {/* Phones: one card per lead (tap to open); the table starts at tablet width */}
+          {loading ? <PendingCards label="Loading enquiries & leads" /> : (
           <ul className="list-in divide-y divide-border md:hidden">
             {filteredLeads.slice(0, rowLimit).map((l) => {
               const follow = getFollowUp(l);
@@ -874,6 +873,7 @@ function LeadsPage() {
               );
             })}
           </ul>
+          )}
           <div className="md:hidden"><ShowMore total={filteredLeads.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} /></div>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-xs">
@@ -889,6 +889,7 @@ function LeadsPage() {
                   <th>Created</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading enquiries & leads" columns={8} /> : (
               <tbody>
                 {filteredLeads.slice(0, rowLimit).map((l) => {
                   const follow = getFollowUp(l);
@@ -955,6 +956,7 @@ function LeadsPage() {
                   );
                 })}
               </tbody>
+              )}
             </table>
             <ShowMore total={filteredLeads.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} />
           </div>

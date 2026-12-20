@@ -21,8 +21,14 @@ export default function EmailHealth() {
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc("platform_email_health");
-    if (error) setMessage({ tone: "bad", text: error.message });
-    else setHealth(data as Health);
+    if (error || !Array.isArray(data?.firms) ||
+        (data?.platform_sender?.org_id && !Array.isArray(data.platform_sender.mailboxes))) {
+      setHealth(null);
+      setMessage({ tone: "bad", text: "Email health is unavailable." });
+      return;
+    }
+    setMessage(previous => previous?.text === "Email health is unavailable." ? null : previous);
+    setHealth(data as Health);
   }, [supabase]);
 
   useEffect(() => {
@@ -65,7 +71,9 @@ export default function EmailHealth() {
       <div className="space-y-3 border-b border-border p-4 text-xs">
         {message && <p className={`rounded-lg px-3 py-2 font-medium ${message.tone === "good" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{message.text}</p>}
         {!health ? (
-          <div className="skeleton h-10" />
+          message?.tone === "bad" ? (
+            <button type="button" className={btn.secondary} onClick={() => void load()}>Refresh email health</button>
+          ) : <div className="skeleton h-10" />
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>

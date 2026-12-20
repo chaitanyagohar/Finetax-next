@@ -87,9 +87,9 @@ export default async function PortalHome() {
       >
         <div className="sidebar-glow pointer-events-none absolute inset-0" aria-hidden />
         <svg className="decor-spin pointer-events-none absolute -right-24 -top-24 h-80 w-80 opacity-40" viewBox="0 0 200 200" fill="none" aria-hidden>
-          <circle cx="100" cy="100" r="60" stroke="#f2613f" strokeOpacity=".6" />
-          <circle cx="100" cy="100" r="88" stroke="#f2613f" strokeOpacity=".25" strokeDasharray="3 8" />
-          <circle cx="160" cy="100" r="5" fill="#f2613f" />
+          <circle cx="100" cy="100" r="60" stroke="#ffbb21" strokeOpacity=".6" />
+          <circle cx="100" cy="100" r="88" stroke="#ffbb21" strokeOpacity=".25" strokeDasharray="3 8" />
+          <circle cx="160" cy="100" r="5" fill="#ffbb21" />
         </svg>
         <div className="relative mx-auto max-w-5xl px-5 pb-10 pt-6 sm:px-8">
           <div className="flex items-center justify-between gap-3">
@@ -114,7 +114,7 @@ export default async function PortalHome() {
             ].map((k) => (
               <div key={k.label} className="rounded-xl bg-white/[0.06] p-3 ring-1 ring-white/10 backdrop-blur">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-white/50">{k.label}</p>
-                <p className={`mt-1 text-lg font-semibold tabular-nums ${k.hot ? "text-[#ffb59f]" : "text-white"}`}>{k.value}</p>
+                <p className={`mt-1 text-lg font-semibold tabular-nums ${k.hot ? "text-[#ffdf92]" : "text-white"}`}>{k.value}</p>
               </div>
             ))}
           </div>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Building2, CheckCircle2, CreditCard, Globe2, LifeBuoy, Loader2, Mail, Plus, Search } from "lucide-react";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { formatDate } from "@/lib/format";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { PendingRows } from "@/components/ui/Skeleton";
 import { createClient } from "@/lib/supabase/client";
 import { Pill } from "@/components/ui/kit";
 import FirmDiagnostics from "@/components/owner/FirmDiagnostics";
@@ -144,12 +144,24 @@ export default function OwnerConsolePage() {
   async function load() {
     setLoading(true);
     setError("");
-    const [res, h] = await Promise.all([fetch("/api/owner/firms", { cache: "no-store" }), createClient().rpc("platform_firm_health")]);
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok) setError(out.error || "Could not load firms.");
-    else setFirms(out.firms || []);
-    setHealth(Object.fromEntries(((h.data || []) as Health[]).map((x) => [x.org_id, x])));
-    setLoading(false);
+    try {
+      const [res, h] = await Promise.all([
+        fetch("/api/owner/firms", { cache: "no-store" }),
+        createClient().rpc("platform_firm_health"),
+      ]);
+      const out = await res.json();
+      if (!res.ok || !Array.isArray(out?.firms)) throw Error("Unavailable");
+      setFirms(out.firms);
+      const rows: Health[] = Array.isArray(h.data) ? h.data : [];
+      setHealth(Object.fromEntries(rows.map((x) => [x.org_id, x])));
+      if (h.error) setError("Firm health is unavailable. Refresh to try again.");
+    } catch {
+      setFirms([]);
+      setHealth({});
+      setError("Could not load firms. Refresh to try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -305,12 +317,10 @@ export default function OwnerConsolePage() {
               className="w-full rounded-lg border border-border bg-surface py-2 pl-9 pr-3 text-xs shadow-sm outline-none focus:border-navy"
             />
           </div>
-          <span className="ml-auto text-[11px] text-text-muted">{visible.length} shown</span>
+          <span className="ml-auto text-[11px] text-text-muted">{loading ? "Loading…" : `${visible.length} shown`}</span>
         </div>
 
-        {loading ? (
-          <ListSkeleton label="Loading firms" />
-        ) : visible.length === 0 ? (
+        {!loading && visible.length === 0 ? (
           <p className="p-10 text-center text-xs text-text-muted">No firms found.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -329,6 +339,7 @@ export default function OwnerConsolePage() {
                   <th>Created</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading firms" columns={10} /> : (
               <tbody>
                 {visible.map((f) => (
                   <tr key={f.id} className="transition hover:bg-surface-alt">
@@ -404,6 +415,7 @@ export default function OwnerConsolePage() {
                   </tr>
                 ))}
               </tbody>
+              )}
             </table>
           </div>
         )}

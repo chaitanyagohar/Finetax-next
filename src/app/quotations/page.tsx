@@ -20,7 +20,7 @@ import {
   Receipt,
   ExternalLink,
 } from "lucide-react";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { PendingCards, PendingRows } from "@/components/ui/Skeleton";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAll } from "@/lib/supabase/fetchAll";
 import { Client } from "@/types/database";
@@ -690,9 +690,7 @@ export default function QuotationsPage() {
           </div>
         </div>
 
-        {loading ? (
-          <ListSkeleton label="Loading quotations" />
-        ) : filteredQuotations.length === 0 ? (
+        {!loading && filteredQuotations.length === 0 ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <EmptyArt />
             <p className="text-xs text-text-muted">
@@ -702,6 +700,7 @@ export default function QuotationsPage() {
         ) : (
           <>
           {/* Phones: one card per quotation (tap to open); the table starts at tablet width */}
+          {loading ? <PendingCards label="Loading quotations" /> : (
           <ul className="list-in divide-y divide-border md:hidden">
             {filteredQuotations.slice(0, rowLimit).map((q) => {
               const st = statusOf(q);
@@ -729,6 +728,7 @@ export default function QuotationsPage() {
               );
             })}
           </ul>
+          )}
           <div className="md:hidden"><ShowMore total={filteredQuotations.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} /></div>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-xs">
@@ -743,6 +743,7 @@ export default function QuotationsPage() {
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading quotations" columns={7} /> : (
               <tbody>
                 {filteredQuotations.slice(0, rowLimit).map((q) => {
                   const st = statusOf(q);
@@ -824,6 +825,7 @@ export default function QuotationsPage() {
                   );
                 })}
               </tbody>
+              )}
             </table>
             <ShowMore total={filteredQuotations.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} />
           </div>

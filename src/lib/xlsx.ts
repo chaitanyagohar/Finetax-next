@@ -13,7 +13,22 @@ function u32(b: Uint8Array, o: number) {
 
 async function inflate(data: Uint8Array): Promise<Uint8Array> {
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 10 * 1024 * 1024) throw Error("Worksheet is too large. Split it into smaller files.");
+      chunks.push(value);
+    }
+  } finally { await reader.cancel(); }
+  const result = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+  return result;
 }
 
 async function zipEntries(buf: ArrayBuffer): Promise<Map<string, () => Promise<string>>> {
@@ -27,6 +42,7 @@ async function zipEntries(buf: ArrayBuffer): Promise<Map<string, () => Promise<s
   }
   if (eocd < 0) throw new Error("This is not a valid Excel (.xlsx) file.");
   const count = u16(b, eocd + 10);
+  if (count > 1024) throw Error("This workbook has too many parts.");
   let p = u32(b, eocd + 16);
   const out = new Map<string, () => Promise<string>>();
   const dec = new TextDecoder();
@@ -40,6 +56,7 @@ async function zipEntries(buf: ArrayBuffer): Promise<Map<string, () => Promise<s
     const name = dec.decode(b.subarray(p + 46, p + 46 + nameLen));
     out.set(name, async () => {
       const start = local + 30 + u16(b, local + 26) + u16(b, local + 28);
+      if (![0,8].includes(method) || start + size > b.length || u32(b,local)!==0x04034b50) throw Error("Unsupported Excel archive.");
       const raw = b.subarray(start, start + size);
       return dec.decode(method === 0 ? raw : await inflate(raw));
     });
@@ -56,7 +73,12 @@ function colIndex(ref: string): number {
 
 export async function readXlsx(file: File): Promise<string[][]> {
   const entries = await zipEntries(await file.arrayBuffer());
-  const xml = (s: string) => new DOMParser().parseFromString(s, "application/xml");
+  const xml = (s: string) => {
+    if (/<!DOCTYPE/i.test(s)) throw Error("Unsupported worksheet format.");
+    const document = new DOMParser().parseFromString(s, "application/xml");
+    if (document.querySelector("parsererror")) throw Error("The worksheet is damaged.");
+    return document;
+  };
 
   const shared: string[] = [];
   const sst = entries.get("xl/sharedStrings.xml");
@@ -80,7 +102,9 @@ export async function readXlsx(file: File): Promise<string[][]> {
       let text = v;
       if (type === "s") text = shared[Number(v)] ?? "";
       else if (type === "inlineStr") text = Array.from(c.getElementsByTagName("t")).map((t) => t.textContent || "").join("");
-      cells[ref ? colIndex(ref) : cells.length] = text;
+      const column = ref ? colIndex(ref) : cells.length;
+      if (column < 0 || column >= 128 || rows.length >= 5001) throw Error("Use up to 128 columns and 5,000 clients per file.");
+      cells[column] = text;
     });
     rows.push(Array.from(cells, (x) => x ?? ""));
   });

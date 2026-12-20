@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Search, Activity, Filter, RefreshCw, Server, Info, ShieldAlert, Download, Loader2, ChevronDown, ChevronRight, Lock, Trash2, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { formatDate, getInitials, localISODate } from "@/lib/format";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { PendingRows } from "@/components/ui/Skeleton";
 
 const PAGE_SIZE = 100;
 
@@ -254,9 +254,7 @@ export default function AuditLogsPage() {
 
       {/* Table */}
       <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-        {loading ? (
-          <ListSkeleton label="Loading audit trail" />
-        ) : logs.length === 0 ? (
+        {!loading && logs.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-surface-alt">
               <Server className="h-6 w-6 text-text-muted" />
@@ -277,6 +275,7 @@ export default function AuditLogsPage() {
                   <th>Details</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading audit trail" columns={6} /> : (
               <tbody>
                 {logs.map((log) => {
                   const dt = new Date(log.timestamp);
@@ -357,6 +356,7 @@ export default function AuditLogsPage() {
                   );
                 })}
               </tbody>
+              )}
             </table>
           </div>
         )}

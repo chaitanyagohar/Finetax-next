@@ -39,7 +39,7 @@ Neither touches live data. The SQL checks run on a copy of the *structure* only,
    .\tests\sql\run.ps1 -Dump "$HOME\Downloads\duesk-schema.sql" -Psql "$pg\psql.exe"
    ```
 
-   It asks for your local `postgres` password. Every line should start with `ok`, and the last line should say `all isolation checks passed`. A failure stops the run and names the check.
+   It asks for your local `postgres` password. Look for `all isolation checks passed` followed by seven receipt checks. A failure stops the run and names the check.
 
 On Mac or Linux: `tests/sql/run.sh ~/duesk-schema.sql duesk_test -U postgres`.
 
@@ -49,7 +49,8 @@ Run it after every migration, using a fresh dump.
 
 - `00_supabase_stubs.sql`: stand-ins for the Supabase parts a plain PostgreSQL doesn't have. `auth.uid()` returns whoever the test says is signed in.
 - `01_two_firms.sql`: two firms, each with an admin, a staff member and the same kinds of rows.
-- `10_isolation.sql`: the checks.
+- `10_isolation.sql` checks tenant boundaries.
+- `11_payment_reporting.sql` checks dated receipts, dashboard and report totals, tenant isolation and reversal in a transaction that rolls back.
 
 ## Browser checks (Playwright)
 

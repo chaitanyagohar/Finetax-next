@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard,
+  Layers3,
   Users,
   UserPlus,
   FileText,
@@ -87,6 +88,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Overview",
     items: [
       { name: "Dashboard", href: "/", icon: LayoutDashboard, moduleId: "dashboard" },
+      { name: "Month close", href: "/month-close", icon: Layers3, moduleId: "tasks" },
       { name: "My day", href: "/my-day", icon: Sun, moduleId: "tasks", everyone: true },
       { name: "Unified inbox", href: "/inbox", icon: Inbox, moduleId: "dashboard", feature: "inbox" },
       { name: "Team chat", href: "/chat", icon: MessagesSquare, moduleId: "chat", everyone: true, platform: true },

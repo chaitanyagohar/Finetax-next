@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   BadgeIndianRupee,
   Clock3,
@@ -19,24 +19,15 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { useCurrentUser } from "@/components/layout/UserContext";
 import { Card, EmptyState, Meter, PageHeader, Pill, Stat, btn, field } from "@/components/ui/kit";
-import { compactINR, formatDate, formatINR, localISODate } from "@/lib/format";
+import { istDate, compactINR, formatDate, formatINR, localISODate } from "@/lib/format";
 import FeatureGate from "@/components/plan/FeatureGate";
 
-type ClientRow = { client_id: string; client: string; revenue: number; collected: number; hours: number; cost: number; billable_value: number; margin: number };
-type StaffRow = {
-  user_id: string;
-  name: string;
-  hours: number;
-  billable_hours: number;
-  bill_rate: number;
-  cost_rate: number;
-  cost: number;
-  billable_value: number;
-  billed_value: number;
-  available_hours: number;
-};
-type Profit = { clients: ClientRow[]; staff: StaffRow[]; working_days: number };
+import { loadProfitability, type Profit } from "@/lib/profitability";
+import { pages } from "@/components/close/load";
+import { TableSkeleton } from "@/components/ui/Skeleton";
+
 type Unbilled = {
+  task_id: string | null;
   id: string;
   client_id: string;
   client_label: string;
@@ -68,7 +59,7 @@ const PERIODS = [
 ];
 
 function rangeFor(key: string): [string, string] {
-  const now = new Date();
+  const now = new Date(istDate() + "T12:00:00");
   const y = now.getFullYear();
   const m = now.getMonth();
   const today = localISODate(now);
@@ -89,7 +80,9 @@ function InsightsPage() {
   const user = useCurrentUser();
   const router = useRouter();
   const [supabase] = useState(() => createClient());
-  const [tab, setTab] = useState<Tab>("profit");
+  const requestedTask = useSearchParams().get("billingTask");
+  const billingTask = requestedTask && /^[0-9a-f-]{36}$/i.test(requestedTask) ? requestedTask : null;
+  const [tab, setTab] = useState<Tab>(billingTask ? "unbilled" : "profit");
   const [period, setPeriod] = useState("quarter");
   const [profit, setProfit] = useState<Profit | null>(null);
   const [unbilled, setUnbilled] = useState<Unbilled[] | null>(null);
@@ -103,43 +96,93 @@ function InsightsPage() {
   const [notice, setNotice] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
   const [from, to] = useMemo(() => rangeFor(period), [period]);
 
-  const loadProfit = useCallback(async () => {
-    setProfit(null);
-    const [p, r] = await Promise.all([
-      supabase.rpc("practice_profitability", { p_from: from, p_to: to }),
-      supabase.rpc("review_flow", { p_from: from, p_to: to }),
-    ]);
-    if (p.error) setNotice({ tone: "bad", text: p.error.message });
-    setProfit((p.data as Profit) || { clients: [], staff: [], working_days: 0 });
-    setReview((r.data || []) as Review[]);
-  }, [supabase, from, to]);
+  const [issues, setIssues] = useState<Partial<Record<Tab, string>>>({});
+  const [ratesReady, setRatesReady] = useState(false);
+  const allowed = !!user?.isAdmin || !!user?.permissions?.includes("see_profitability");
+  const org = user?.isAdmin ? user.orgId : undefined;
+  const active = useRef<AbortController | null>(null);
+  const issue = useCallback((key: Tab, message?: string) => {
+    setIssues(previous => ({ ...previous, [key]: message }));
+  }, []);
 
-  const loadUnbilled = useCallback(async () => {
-    const { data, error } = await supabase.rpc("unbilled_time");
-    if (error) setNotice({ tone: "bad", text: error.message });
-    setUnbilled((data || []) as Unbilled[]);
-  }, [supabase]);
+  const loadProfit = useCallback(async () => {
+    if (!allowed) return;
+    active.current?.abort();
+    const request = new AbortController();
+    active.current = request;
+    const { signal } = request;
+    setProfit(null);
+    setReview(null);
+    issue("profit");
+    issue("review");
+    const report = loadProfitability(supabase, org, from, to, signal)
+      .then(data => { if (!signal.aborted) setProfit(data); })
+      .catch(() => {
+        if (!signal.aborted) issue("profit", "We couldn’t verify the figures for this period. You can still open Unbilled time and Review flow.");
+      });
+    const flow = supabase.rpc("review_flow", { p_from: from, p_to: to }).abortSignal(signal).then(({ data, error }) => {
+      if (signal.aborted) return;
+      if (error || !Array.isArray(data)) issue("review", "Review activity couldn’t be loaded.");
+      else setReview(data as Review[]);
+    });
+    await Promise.all([report, flow]);
+  }, [supabase, allowed, org, from, to, issue]);
+
+  const loadUnbilled = useCallback(async (signal: AbortSignal) => {
+    if (!allowed) return;
+    issue("unbilled");
+    setUnbilled(null);
+    setPicked(new Set());
+    try {
+      const data = await pages<Unbilled>((start, end) => {
+        let query = supabase.rpc("unbilled_time", {}, { count: "exact" });
+        if (billingTask) query = query.eq("task_id", billingTask);
+        return query.order("client_id").order("log_date").order("id").range(start, end).abortSignal(signal);
+      });
+      if (new Set(data.map(row => row.id)).size !== data.length) throw Error("Changed entries");
+      if (!signal.aborted) setUnbilled(data);
+    } catch {
+      if (!signal.aborted) issue("unbilled", "We couldn’t verify the complete list of time entries.");
+    }
+  }, [supabase, allowed, billingTask, issue]);
 
   const loadRates = useCallback(async () => {
-    const [m, r] = await Promise.all([supabase.rpc("firm_members"), supabase.from("member_rates").select("user_id, bill_rate, cost_rate")]);
-    const people = ((m.data || []) as Member[]).filter((x) => x.is_active && !x.invite_pending);
-    setMembers(people);
-    const byUser = new Map((r.data || []).map((x) => [x.user_id, x]));
-    setRates(Object.fromEntries(people.map((p) => [p.id, { bill: String(byUser.get(p.id)?.bill_rate ?? ""), cost: String(byUser.get(p.id)?.cost_rate ?? "") }])));
-  }, [supabase]);
+    if (!org) return;
+    issue("rates");
+    setRatesReady(false);
+    try {
+      const [people, entries] = await Promise.all([
+        pages<Member>((a, b) => supabase.rpc("firm_members", {}, { count:"exact" }).select("id,name,is_active,invite_pending").order("id").range(a, b)),
+        pages<{user_id:string; bill_rate:number; cost_rate:number}>((a, b) =>
+          supabase.from("member_rates").select("user_id,bill_rate,cost_rate", { count:"exact" }).eq("org_id",org).order("user_id").range(a,b)),
+      ]);
+      const activePeople = people.filter(x => x.is_active && !x.invite_pending).sort((a,b) => (a.name || "").localeCompare(b.name || ""));
+      const byUser = new Map(entries.map(x => [x.user_id, x]));
+      setMembers(activePeople);
+      setRates(Object.fromEntries(activePeople.map(p => [p.id, { bill: String(byUser.get(p.id)?.bill_rate ?? ""), cost: String(byUser.get(p.id)?.cost_rate ?? "") }])));
+      setRatesReady(true);
+    } catch {
+      issue("rates", "Rates couldn’t be loaded. Existing rates have been left unchanged.");
+    }
+  }, [supabase, org, issue]);
 
   useEffect(() => {
-    if (user && !user.isAdmin && !user.permissions?.includes("see_profitability")) router.replace("/");
-  }, [user, router]);
+    if (user && !allowed) router.replace("/");
+  }, [user, allowed, router]);
 
   useEffect(() => {
-    loadProfit();
+    void loadProfit();
+    return () => active.current?.abort();
   }, [loadProfit]);
 
+  const [reloadTime, setReloadTime] = useState(0);
   useEffect(() => {
-    loadUnbilled();
-    loadRates();
-  }, [loadUnbilled, loadRates]);
+    const request = new AbortController();
+    void loadUnbilled(request.signal);
+    return () => request.abort();
+  }, [loadUnbilled, reloadTime]);
+
+  useEffect(() => { void loadRates(); }, [loadRates]);
 
   const totals = useMemo(() => {
     const c = profit?.clients || [];
@@ -154,6 +197,7 @@ function InsightsPage() {
   const unbilledByClient = useMemo(() => {
     const map = new Map<string, { client_id: string; client: string; rows: Unbilled[]; hours: number; value: number }>();
     for (const r of unbilled || []) {
+      if (billingTask && r.task_id !== billingTask) continue;
       const g = map.get(r.client_id) || { client_id: r.client_id, client: r.client_label, rows: [], hours: 0, value: 0 };
       g.rows.push(r);
       g.hours += Number(r.hours);
@@ -161,23 +205,28 @@ function InsightsPage() {
       map.set(r.client_id, g);
     }
     return [...map.values()].sort((a, b) => b.value - a.value);
-  }, [unbilled]);
+  }, [unbilled, billingTask]);
 
-  const noRates = members.length > 0 && Object.values(rates).every((r) => !Number(r.bill) && !Number(r.cost));
+  const noRates = ratesReady && members.length > 0 && Object.values(rates).every((r) => !Number(r.bill) && !Number(r.cost));
 
   async function saveRates() {
+    if (!ratesReady || savingRates || !org) return;
+    if (Object.values(rates).some(r => [r.bill,r.cost].some(v => v && !/^\d{1,9}(?:\.\d{1,2})?$/.test(v)))) {
+      return setNotice({ tone: "bad", text: "Use a positive rate with up to two decimal places." });
+    }
     setSavingRates(true);
     const rows = members.map((m) => ({
+      org_id: org,
       user_id: m.id,
       bill_rate: Math.max(0, Number(rates[m.id]?.bill) || 0),
       cost_rate: Math.max(0, Number(rates[m.id]?.cost) || 0),
     }));
     const { error } = await supabase.from("member_rates").upsert(rows, { onConflict: "org_id,user_id" });
     setSavingRates(false);
-    if (error) return setNotice({ tone: "bad", text: error.message });
+    if (error) return setNotice({ tone: "bad", text: "Couldn’t save rates. Check your connection and try again." });
     setNotice({ tone: "good", text: "Rates saved. Profitability and unbilled values now use them." });
     loadProfit();
-    loadUnbilled();
+    setReloadTime(n => n + 1);
   }
 
   async function invoiceClient(clientId: string, rows: Unbilled[]) {
@@ -186,7 +235,7 @@ function InsightsPage() {
     setInvoicing(clientId);
     const { data, error } = await supabase.rpc("invoice_unbilled_time", { p_client: clientId, p_log_ids: ids, p_detail: detail });
     setInvoicing(null);
-    if (error) return setNotice({ tone: "bad", text: error.message });
+    if (error) return setNotice({ tone: "bad", text: "Couldn’t confirm the invoice draft. Check Invoices before retrying." });
     router.push(`/invoices?open=${data}`);
   }
 
@@ -201,14 +250,25 @@ function InsightsPage() {
 
   if (!user?.isAdmin && !user?.permissions?.includes("see_profitability")) return null;
   const isAdmin = !!user?.isAdmin;
+  const partial = tab === "profit" && profit?.withoutPayments;
 
   return (
-    <div className="space-y-6">
+    <div className="insights space-y-5">
       <PageHeader
         icon={LineChart}
         title="Practice insights"
-        subtitle="Where the firm earns, where time goes, and what is waiting to be billed."
-        actions={
+        subtitle={
+          <span className="grid">
+            <span className={`col-start-1 row-start-1 ${partial ? "invisible" : ""}`}>
+              Where the firm earns, where time goes, and what is waiting to be billed.
+            </span>
+            <span role="status" className={`col-start-1 row-start-1 text-amber-900 ${partial ? "" : "invisible"}`}>
+              Collection history is unavailable. Only visible invoices and time are shown.{" "}
+              <button type="button" className="font-semibold underline underline-offset-2" onClick={() => void loadProfit()}>Retry</button>
+            </span>
+          </span>
+        }
+        actions={(tab === "profit" || tab === "review") &&
           <select aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} className={`${field.input} w-auto py-1.5 text-xs`}>
             {PERIODS.map((p) => (
               <option key={p.key} value={p.key}>
@@ -218,16 +278,20 @@ function InsightsPage() {
           </select>
         }
       >
-        <div className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-surface-alt p-1 text-xs font-semibold">
+        <div className="insight-tabs grid grid-cols-2 gap-1 sm:inline-flex sm:flex-wrap rounded-lg border border-border bg-surface-alt p-1 text-xs font-semibold">
           {TABS.filter(({ key }) => isAdmin || key !== "rates").map(({ key, label, icon: Icon }) => (
             <button
               key={key}
               type="button"
-              onClick={() => setTab(key)}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 ${tab === key ? "bg-surface text-text-main shadow-sm" : "text-text-muted hover:text-text-main"}`}
+              aria-pressed={tab === key} onClick={() => { setNotice(null); setTab(key); }}
+              className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-md px-1 py-2 sm:px-3 ${tab === key ? "bg-surface text-text-main shadow-sm" : "text-text-muted hover:text-text-main"}`}
             >
               <Icon className="h-3.5 w-3.5" /> {label}
-              {key === "unbilled" && unbilledByClient.length > 0 && <Pill tone="accent">{unbilledByClient.length}</Pill>}
+              {key === "unbilled" && (
+                <span className={unbilledByClient.length ? "" : "invisible"}>
+                  <Pill tone="accent">{unbilledByClient.length || "00"}</Pill>
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -239,35 +303,37 @@ function InsightsPage() {
         </p>
       )}
 
-      {isAdmin && noRates && tab !== "rates" && (
-        <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 sm:flex-row sm:items-center sm:justify-between">
-          <span>Set each person&apos;s billing rate and cost per hour to see margins and the value of unbilled time.</span>
-          <button type="button" onClick={() => setTab("rates")} className={btn.secondary}>
-            Set rates
-          </button>
+      {issues[tab] && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 text-sm">
+          <span className="min-w-0 flex-1">{issues[tab]}</span>
+          <button className={btn.secondary} onClick={() => {
+            if (tab === "unbilled") setReloadTime(n => n + 1);
+            else if (tab === "rates") void loadRates();
+            else void loadProfit();
+          }}>Try again</button>
         </div>
       )}
-
+      {!issues[tab] && (
       <div key={tab} className="animate-content-in space-y-6">
         {tab === "profit" && (
           <>
-            <div aria-busy={!profit} className="kpi-grid grid grid-cols-2 gap-4 xl:grid-cols-4">
+            <div aria-busy={!profit} className="kpi-grid grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
               <Stat label="Invoiced (before GST)" value={compactINR(totals.revenue)} icon={Receipt} tone="info" hint={`${formatDate(from)} to ${formatDate(to)}`} />
-              <Stat label="Collected" value={compactINR(totals.collected)} icon={BadgeIndianRupee} tone="good" />
+              <Stat label="Collected" value={profit?.withoutPayments ? "—" : compactINR(totals.collected)} hint={profit?.withoutPayments ? "Unavailable" : "By payment date"} icon={BadgeIndianRupee} tone="good" />
               <Stat label="Cost of time" value={compactINR(totals.cost)} icon={Clock3} hint={`${hrs(totals.hours)} logged`} />
               <Stat
                 label="Margin"
                 value={compactINR(totals.margin)}
                 icon={totals.margin >= 0 ? TrendingUp : TrendingDown}
                 tone={totals.margin >= 0 ? "good" : "bad"}
-                hint={`${Math.round(totals.billableShare * 100)}% of hours billable`}
+                hint={`${Math.round(totals.billableShare * 100)}% billable`}
               />
             </div>
 
             <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
               <Card title="Clients" icon={UsersRound} bodyClassName="">
                 {!profit ? (
-                  <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-10" />)}</div>
+                  <TableSkeleton label="Loading client figures" columns={["Client","Invoiced","Hours","Cost","Margin"]} rows={4} />
                 ) : profit.clients.length === 0 ? (
                   <EmptyState title="No activity in this period" hint="Invoices, payments or time logged against clients appear here." />
                 ) : (
@@ -306,7 +372,7 @@ function InsightsPage() {
 
               <Card title="People" icon={Gauge} bodyClassName="divide-y divide-border">
                 {!profit ? (
-                  <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-12" />)}</div>
+                  <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-20" />)}</div>
                 ) : (
                   profit.staff.map((s) => {
                     const util = s.available_hours ? Number(s.billable_hours) / s.available_hours : 0;
@@ -349,10 +415,14 @@ function InsightsPage() {
               </label>
             }
           >
+            {billingTask && <div className="flex flex-wrap items-center justify-between gap-3 bg-accent-soft p-4 text-sm">
+              <span>Showing this month-close task only. Check the time entries before drafting.</span>
+              <a href="/insights" className="font-semibold underline">Clear task filter</a>
+            </div>}
             {unbilled === null ? (
-              <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-12" />)}</div>
+              <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-20" />)}</div>
             ) : unbilledByClient.length === 0 ? (
-              <EmptyState title="Everything billable has been invoiced" hint="Time logged as billable against a client, from the last 12 months, shows here until it is invoiced." />
+              <EmptyState title={billingTask ? "No unbilled time for this task" : "No unbilled entries"} hint="Billable time for a client appears here for 12 months or until it is invoiced." />
             ) : (
               <ul className="divide-y divide-border">
                 {unbilledByClient.map((g) => {
@@ -368,7 +438,7 @@ function InsightsPage() {
                             {hrs(g.hours)} · {formatINR(g.value)} · oldest {formatDate(g.rows[0]?.log_date)}
                           </p>
                         </div>
-                        <button type="button" hidden={!isAdmin} onClick={() => invoiceClient(g.client_id, g.rows)} disabled={invoicing === g.client_id} className={btn.primary}>
+                        <button type="button" hidden={!isAdmin} onClick={() => invoiceClient(g.client_id, g.rows)} disabled={!!invoicing || (picked.size > 0 && chosen.length === 0)} className={btn.primary}>
                           {invoicing === g.client_id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Receipt className="h-3.5 w-3.5" />}
                           Draft invoice{chosen.length ? ` for ${chosen.length} entr${chosen.length === 1 ? "y" : "ies"}` : ""} · {formatINR(value)}
                         </button>
@@ -405,7 +475,7 @@ function InsightsPage() {
         {tab === "review" && (
           <Card title="Review flow" icon={Hourglass} bodyClassName="">
             {review === null ? (
-              <div className="space-y-2 p-4">{[0, 1].map((i) => <div key={i} className="skeleton h-12" />)}</div>
+              <TableSkeleton label="Loading review flow" columns={["Reviewer","Waiting now","Oldest waiting","Approved","Average wait","Sent back at least once"]} />
             ) : review.length === 0 ? (
               <EmptyState title="Nothing waiting for review" hint="Reviewers with work in their queue, or work approved in this period, appear here." />
             ) : (
@@ -450,7 +520,7 @@ function InsightsPage() {
             icon={BadgeIndianRupee}
             bodyClassName=""
             action={
-              <button type="button" onClick={saveRates} disabled={savingRates} className={btn.primary}>
+              <button type="button" onClick={saveRates} disabled={savingRates || !ratesReady || !members.length} className={btn.primary}>
                 {savingRates ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Save rates
               </button>
             }
@@ -459,14 +529,15 @@ function InsightsPage() {
               Billing rate is what an hour of this person&apos;s time is charged at. Cost per hour is what it costs the firm, roughly monthly salary divided by 200.
               Only administrators see these figures.
             </p>
+            {!ratesReady && <div className="skeleton m-4 h-24" role="status" aria-label="Loading rates" />}
             <ul className="divide-y divide-border">
               {members.map((m) => (
-                <li key={m.id} className="grid grid-cols-[1fr_120px_120px] items-center gap-3 px-4 py-2.5">
-                  <span className="truncate text-sm text-text-main">{m.name}</span>
+                <li key={m.id} className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_120px_120px] items-center gap-3 px-4 py-2.5">
+                  <span className="col-span-2 truncate text-sm text-text-main sm:col-span-1">{m.name}</span>
                   <input
                     aria-label={`Billing rate for ${m.name}`}
                     inputMode="decimal"
-                    placeholder="₹ / hour"
+                    placeholder="Bill ₹ / hour"
                     value={rates[m.id]?.bill ?? ""}
                     onChange={(e) => setRates({ ...rates, [m.id]: { ...rates[m.id], bill: e.target.value.replace(/[^\d.]/g, "") } })}
                     className={`${field.input} text-right text-xs`}
@@ -474,7 +545,7 @@ function InsightsPage() {
                   <input
                     aria-label={`Cost per hour for ${m.name}`}
                     inputMode="decimal"
-                    placeholder="₹ / hour"
+                    placeholder="Cost ₹ / hour"
                     value={rates[m.id]?.cost ?? ""}
                     onChange={(e) => setRates({ ...rates, [m.id]: { ...rates[m.id], cost: e.target.value.replace(/[^\d.]/g, "") } })}
                     className={`${field.input} text-right text-xs`}
@@ -482,14 +553,21 @@ function InsightsPage() {
                 </li>
               ))}
             </ul>
-            <div className="grid grid-cols-[1fr_120px_120px] gap-3 border-t border-border px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-              <span />
+            <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_120px_120px] gap-3 border-t border-border px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
+              <span className="hidden sm:block" />
               <span className="text-right">Billing rate</span>
               <span className="text-right">Cost per hour</span>
             </div>
           </Card>
         )}
       </div>
+      )}
+      {isAdmin && noRates && (tab === "profit" || tab === "unbilled") && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-xs">
+          <span>Set hourly rates for more accurate costs and margins.</span>
+          <button type="button" onClick={() => setTab("rates")} className={btn.secondary}>Set rates</button>
+        </div>
+      )}
     </div>
   );
 }

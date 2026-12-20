@@ -35,7 +35,7 @@ import { hasFeature } from "@/lib/features";
 import EscalationList from "@/components/tasks/EscalationList";
 import { clientLabel } from "@/components/ui/ClientPicker";
 import Link from "next/link";
-import { HeroDecor } from "@/components/ui/Decor";
+
 
 /* =========================================================
    CONSTANTS
@@ -200,16 +200,16 @@ function KpiCard({
   const t = TONES[tone];
   const inner = (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">{label}</p>
-          <p className={`mt-1.5 truncate text-2xl font-semibold tracking-tight ${t.value}`}>{value}</p>
+          <p className={`mt-1.5 [overflow-wrap:anywhere] text-2xl font-semibold tracking-tight ${t.value}`}>{value}</p>
         </div>
         <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${t.icon}`}>
           <Icon className="h-4 w-4" />
         </div>
       </div>
-      {sub && <div className="mt-2 text-[11px] text-text-muted">{sub}</div>}
+      {sub && <div className="dashboard-hint mt-2 text-[11px] text-text-muted">{sub}</div>}
     </>
   );
 
@@ -300,31 +300,6 @@ function DueDate({ date, today }: { date?: string | null; today: string }) {
   );
 }
 
-function DashboardSkeleton() {
-  return (
-    <div className="space-y-6">
-      <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
-        <div className="h-5 w-56 skeleton" />
-        <div className="mt-2 h-3 w-80 skeleton" />
-      </div>
-      <div className="kpi-grid grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-28 rounded-xl border border-border bg-surface shadow-sm" />
-        ))}
-      </div>
-      <div className="h-24 rounded-xl border border-border bg-surface shadow-sm" />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="h-64 rounded-xl border border-border bg-surface shadow-sm lg:col-span-2" />
-        <div className="h-64 rounded-xl border border-border bg-surface shadow-sm" />
-      </div>
-    </div>
-  );
-}
-
-/* =========================================================
-   PAGE
-   ========================================================= */
-
 export default function DashboardPage() {
   const currentUser = useCurrentUser();
   const me = currentUser?.id || "";
@@ -337,6 +312,9 @@ export default function DashboardPage() {
   const [approvedCount, setApprovedCount] = useState(0);
   const [clients, setClients] = useState<any[]>([]);
   const [team, setTeam] = useState<any[]>([]);
+  const financeSequence = useRef(0);
+  const [financeBusy, setFinanceBusy] = useState(true);
+  const [dashboardError, setDashboardError] = useState(false);
   const [finance, setFinance] = useState<FinanceTotals | null>(null);
   const [crm, setCrm] = useState<CrmTotals | null>(null);
   const [recentInvoices, setRecentInvoices] = useState<any[]>([]);
@@ -397,6 +375,8 @@ export default function DashboardPage() {
   }
 
   async function loadFinance(filter: string) {
+    const request = ++financeSequence.current;
+    setFinanceBusy(true);
     const bounds = periodBounds(filter, localISODate());
     let recentQuery = supabase
       .from("invoices")
@@ -407,8 +387,11 @@ export default function DashboardPage() {
       supabase.rpc("dashboard_finance", { p_from: bounds?.[0] ?? null, p_to: bounds?.[1] ?? null }),
       recentQuery.order("date", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).limit(6),
     ]);
-    if (!totalsRes.error && totalsRes.data) setFinance(totalsRes.data as FinanceTotals);
-    if (!recentRes.error) setRecentInvoices(recentRes.data || []);
+    if (request !== financeSequence.current) return;
+    setFinance(totalsRes.error ? null : totalsRes.data as FinanceTotals);
+    setRecentInvoices(recentRes.data || []);
+    if (recentRes.error) setDashboardError(true);
+    setFinanceBusy(false);
   }
 
   // Close drawer with Escape key
@@ -426,6 +409,7 @@ export default function DashboardPage() {
       setLoading(false);
       return;
     }
+    setDashboardError(false);
     if (isInitial) setLoading(true);
     else setRefreshing(true);
 
@@ -448,6 +432,7 @@ export default function DashboardPage() {
         supabase.from("compliance_events").select("id, title, category, due_date").gte("due_date", today).lte("due_date", horizon),
       ]);
 
+      if (taskRes.error || approvedRes.error || clientRes.error || teamRes.error || eventRes.error) setDashboardError(true);
       if (!taskRes.error) setTasks(taskRes.data);
       if (!approvedRes.error) setApprovedCount(approvedRes.count || 0);
       if (!clientRes.error) setClients(clientRes.data);
@@ -457,13 +442,15 @@ export default function DashboardPage() {
       if (isAdmin) {
         const [, crmRes] = await Promise.all([loadFinance(dateFilterRef.current), supabase.rpc("dashboard_crm")]);
         if (!crmRes.error && crmRes.data) setCrm(crmRes.data as CrmTotals);
+        else setDashboardError(true);
       } else {
-        const { data: logs } = await supabase
+        const { data: logs, error: logsError } = await supabase
           .from("time_logs")
           .select("hours")
           .eq("user_id", me)
           .gte("log_date", mondayOf(today))
           .lte("log_date", today);
+        if (logsError) setDashboardError(true);
         setWeekHours((logs || []).reduce((s: number, l: any) => s + Number(l.hours || 0), 0));
       }
     } finally {
@@ -578,9 +565,7 @@ export default function DashboardPage() {
     .sort((a, b) => b.activeCount - a.activeCount);
   const maxLoad = Math.max(1, ...staffWorkload.map((s) => s.activeCount));
 
-  if (loading) {
-    return <DashboardSkeleton />;
-  }
+
 
   /* ---------------- Shared: statutory strip ---------------- */
 
@@ -662,18 +647,18 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="dashboard space-y-6" aria-busy={loading}>
       <ImportantNotifications />
       {/* ================= HEADER ================= */}
       <div className="relative flex flex-col items-start justify-between gap-5 overflow-hidden rounded-2xl bg-navy p-5 text-white shadow-sm sm:p-7 xl:flex-row xl:items-end">
-        <HeroDecor dark />
+        <span className="absolute inset-x-0 top-0 h-1 bg-marigold" aria-hidden="true" />
         <div className="relative min-w-0 xl:flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
               {greeting()}, {currentUser?.name?.split(" ")[0] || "there"}
             </h2>
             {isAdmin && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#ffb59f]">
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-marigold">
                 <ShieldCheck className="h-3 w-3" /> Admin
               </span>
             )}
@@ -717,6 +702,11 @@ export default function DashboardPage() {
             </div>
           )}
 
+          {(isAdmin || currentUser?.moduleAccess.includes("tasks")) && (
+            <Link href="/month-close" className="inline-flex items-center gap-1.5 rounded-lg bg-iris px-3 py-2 text-xs font-semibold text-navy">
+              Month close <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
           {isAdmin ? (
             <>
               <Link href="/quotations?new=1" className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/10">
@@ -725,7 +715,7 @@ export default function DashboardPage() {
               <Link href="/invoices?new=1" className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/10">
                 <Plus className="h-3.5 w-3.5" /> Invoice
               </Link>
-              <Link href="/tasks?new=1" className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:brightness-95">
+              <Link href="/tasks?new=1" className="inline-flex items-center gap-1 rounded-lg bg-marigold px-3 py-2 text-xs font-semibold text-navy shadow-sm transition hover:brightness-95">
                 <Plus className="h-3.5 w-3.5" /> Assign task
               </Link>
             </>
@@ -734,7 +724,7 @@ export default function DashboardPage() {
               <Link href="/time-tracking?new=1" className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/10">
                 <Timer className="h-3.5 w-3.5" /> Log time
               </Link>
-              <Link href="/my-day" className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:brightness-95">
+              <Link href="/my-day" className="inline-flex items-center gap-1 rounded-lg bg-marigold px-3 py-2 text-xs font-semibold text-navy shadow-sm transition hover:brightness-95">
                 My day <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </>
@@ -745,48 +735,50 @@ export default function DashboardPage() {
       <AnnouncementsPanel isAdmin={isAdmin} />
       {isAdmin && hasFeature(currentUser, "escalation_levels") && <EscalationList />}
 
-      {isAdmin ? (
+      {dashboardError && !loading ? (
+        <div role="alert" className="rounded-xl border border-border bg-surface p-5 text-sm">Some dashboard records couldn’t be verified. <button onClick={() => loadDashboardData(true)} className="underline">Try again</button></div>
+      ) : isAdmin ? (
         /* ================= ADMIN EAGLE'S EYE VIEW ================= */
         <>
           {/* Primary KPIs */}
-          <div data-tour="dash-kpis" className="kpi-grid grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <div data-tour="dash-kpis" aria-busy={loading || financeBusy} className="kpi-grid grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard
               label={`Billed · ${DATE_FILTER_LABELS[dateFilter]}`}
-              value={compactINR(totalBilled)}
+              value={finance ? compactINR(totalBilled) : "—"}
               icon={IndianRupee}
               tone="navy"
               href="/invoices"
-              sub={`${finance?.billed_count || 0} issued invoice${finance?.billed_count === 1 ? "" : "s"}`}
+              sub={finance ? `${finance.billed_count || 0} issued invoice${finance.billed_count === 1 ? "" : "s"}` : "—"}
             />
             <KpiCard
               label={`Collected · ${DATE_FILTER_LABELS[dateFilter]}`}
-              value={compactINR(totalCollected)}
+              value={finance ? compactINR(totalCollected) : "—"}
               icon={CheckCircle2}
               tone="emerald"
               href="/invoices"
-              sub={
+              sub={finance ? (
                 <div className="space-y-1.5">
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-alt">
                     <div className="h-full rounded-full bg-emerald-500" style={{ width: `${collectionRate}%` }} />
                   </div>
                   <span className="font-medium text-emerald-700">
-                    {finance?.payments_count || 0} payment{finance?.payments_count === 1 ? "" : "s"} received · {collectionRate}% of the amount billed in this period
+                    {finance.payments_count || 0} received · {collectionRate}% of billed
                   </span>
                 </div>
-              }
+              ) : "—"}
             />
             <KpiCard
               label="Receivables (balance due)"
-              value={compactINR(totalOutstanding)}
+              value={finance ? compactINR(totalOutstanding) : "—"}
               icon={Wallet}
               tone="amber"
               href="/invoices"
-              sub={
+              sub={finance ? (
                 <span>
                   {finance?.outstanding_count || 0} invoices
                   {overdueReceivables > 0 && <span className="font-semibold text-rose-600"> · {compactINR(overdueReceivables)} overdue</span>}
                 </span>
-              }
+              ) : "—"}
             />
             <KpiCard
               label="Firm overdue work"
@@ -794,12 +786,15 @@ export default function DashboardPage() {
               icon={AlertCircle}
               tone="rose"
               onClick={() => setIsOverdueDrawerOpen(true)}
-              sub={<span className="font-semibold text-rose-600">Click to inspect overdue files →</span>}
+              sub={<span className="font-semibold text-rose-600">View overdue files →</span>}
             />
           </div>
 
+          {!financeBusy && !finance && (
+            <p role="alert" className="rounded-xl border border-border bg-surface p-4 text-sm">Billing totals are unavailable. <button className="underline" onClick={() => loadFinance(dateFilter)}>Retry</button></p>
+          )}
           {/* Secondary KPIs */}
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+          <div aria-busy={loading} className="kpi-grid grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard
               label="Open leads"
               value={crm?.open_leads || 0}
@@ -843,7 +838,7 @@ export default function DashboardPage() {
           {statutoryStrip}
 
           {/* Billing trend + Receivables aging */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          {(loading || finance) && <div aria-busy={financeBusy} className="finance-panels grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Panel
               title="Billing vs collections (last 6 months)"
               icon={TrendingUp}
@@ -899,7 +894,7 @@ export default function DashboardPage() {
                 ))}
               </div>
             </Panel>
-          </div>
+          </div>}
 
           {/* Upcoming deadlines + Stage pipeline */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -1090,7 +1085,7 @@ export default function DashboardPage() {
             </Link>
           )}
 
-          <div data-tour="dash-kpis" className="kpi-grid grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div data-tour="dash-kpis" aria-busy={loading} className="kpi-grid grid grid-cols-2 gap-4 lg:grid-cols-4">
             <KpiCard label="My pending tasks" value={myTasks.length} icon={CheckSquare} tone="navy" href="/tasks" />
             <KpiCard
               label="Overdue deadlines"

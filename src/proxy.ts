@@ -14,6 +14,7 @@ const MODULE_PATHS: { base: string; module: string }[] = [
   { base: "/leads", module: "leads" },
   { base: "/quotations", module: "quotations" },
   { base: "/client-discussions", module: "discussions" },
+  { base: "/month-close", module: "tasks" },
   { base: "/tasks", module: "tasks" },
   { base: "/calendar", module: "calendar" },
   { base: "/time-tracking", module: "time_tracking" },
@@ -73,8 +74,18 @@ async function guard(request: NextRequest, nonce: string, csp: string) {
     return NextResponse.next({ request: { headers } });
   }
 
+  // The standalone walkthrough contains only fictional records. Never open an auth client here.
+  if (request.nextUrl.pathname === "/preview") return forward();
+
   // The client portal has its own sign-in (an email link), separate from staff accounts
   if (matchesPath(request.nextUrl.pathname, "/portal")) return forward();
+
+  // A new Vercel preview may not inherit any production environment variables.
+  // Keep private routes closed and take visitors to the isolated walkthrough.
+  if (process.env.VERCEL_ENV === "preview" &&
+      (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)) {
+    return NextResponse.redirect(new URL("/preview", request.url));
+  }
 
   let response = forward();
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -58,14 +59,14 @@ export default function Sidebar({ user, mobileOpen, onClose }: SidebarProps) {
           className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition ${
             isActive
               ? platform
-                ? "bg-platform-accent text-white shadow-[0_8px_20px_-10px_rgb(245_165_36/0.9)]"
-                : "bg-gradient-to-r from-accent to-[#f47a5c] text-white shadow-[0_8px_20px_-10px_rgb(242_97_63/0.9)]"
+                ? "bg-platform-accent text-navy"
+                : "bg-marigold font-semibold text-navy"
               : "text-muted hover:translate-x-0.5 hover:bg-white/[0.07] hover:text-white"
           }`}
         >
-          <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-white" : "text-white/50 group-hover:text-white"}`} />
+          <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-navy" : "text-white/75 group-hover:text-white"}`} />
           <span className={`truncate ${locked ? "opacity-60" : ""}`}>{item.name === "Owner console" && platform ? "Firms" : item.name}</span>
-          {locked && <Lock className="ml-auto h-3 w-3 shrink-0 text-white/40" aria-label="Not in your plan" />}
+          {locked && <Lock className="ml-auto h-3 w-3 shrink-0 text-white/65" aria-label="Not in your plan" />}
         </Link>
       );
     });
@@ -74,7 +75,7 @@ export default function Sidebar({ user, mobileOpen, onClose }: SidebarProps) {
   function renderSection(section: NavSection) {
     return (
       <div key={section.label}>
-        <p className="px-3 pb-1.5 pt-4 text-[10px] font-semibold uppercase tracking-widest text-white/40">{section.label}</p>
+        <p className="px-3 pb-1.5 pt-4 text-[10px] font-semibold uppercase tracking-widest text-white/65">{section.label}</p>
         <div className="space-y-0.5">{renderLinks(section)}</div>
       </div>
     );
@@ -86,11 +87,14 @@ export default function Sidebar({ user, mobileOpen, onClose }: SidebarProps) {
       {mobileOpen && <div className="fixed inset-0 z-40 bg-black/40 animate-fade-in lg:hidden" onClick={onClose} aria-hidden="true" />}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen w-64 shrink-0 flex-col text-white transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-64 shrink-0 flex-col text-white transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
           platform ? "bg-platform sidebar-glow" : "bg-navy sidebar-glow"
-        } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
+        } ${mobileOpen ? "translate-x-0" : "invisible -translate-x-full lg:visible"}`}
       >
-        {/* Brand header */}
+        <Link href={homeHref} className="px-5 pt-5 pb-1" aria-label="Duesk home">
+          <Image width={115} height={38} src="/brand/duesk-by-oddlambda-plum-bg.svg" alt="Duesk by Oddlambda" />
+        </Link>
+        {/* Active firm */}
         <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-4">
           <Link href={homeHref} className="flex min-w-0 items-center gap-2.5">
             {platform ? (
@@ -107,7 +111,7 @@ export default function Sidebar({ user, mobileOpen, onClose }: SidebarProps) {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={user.firmLogoUrl} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-0.5 shadow-sm" />
                 ) : (
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-sm font-semibold text-white shadow-sm">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-iris text-sm font-semibold text-navy">
                     {firmInitial(user.orgName)}
                   </div>
                 )}
@@ -115,7 +119,7 @@ export default function Sidebar({ user, mobileOpen, onClose }: SidebarProps) {
                   <h1 className="truncate text-sm font-semibold leading-tight tracking-tight text-white" title={user.orgName}>
                     {user.orgName || "Your firm"}
                   </h1>
-                  <p className="truncate text-[11px] font-medium text-muted">Duesk by Oddlambda</p>
+
                 </div>
               </>
             )}
@@ -146,7 +150,7 @@ export default function Sidebar({ user, mobileOpen, onClose }: SidebarProps) {
                     type="button"
                     onClick={() => setIsReviewerOpen(!isReviewerOpen)}
                     aria-expanded={isReviewerOpen}
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-accent transition hover:text-white"
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-marigold transition hover:text-white"
                   >
                     <span className="flex items-center gap-2">
                       <Shield className="h-3.5 w-3.5" /> Review tasks
@@ -168,7 +172,7 @@ export default function Sidebar({ user, mobileOpen, onClose }: SidebarProps) {
                               isSubActive ? "bg-white/15 font-semibold text-white" : "text-muted hover:bg-white/10 hover:text-white"
                             }`}
                           >
-                            <SubIcon className="h-3.5 w-3.5 shrink-0 text-accent" />
+                            <SubIcon className="h-3.5 w-3.5 shrink-0 text-marigold" />
                             <span className="truncate">{sub.name}</span>
                           </Link>
                         );

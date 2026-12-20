@@ -29,7 +29,7 @@ import {
   Clock,
   ShieldOff,
 } from "lucide-react";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { PendingRows } from "@/components/ui/Skeleton";
 import { createClient } from "@/lib/supabase/client";
 import { useCurrentUser } from "@/components/layout/UserContext";
 import PasswordInput from "@/components/ui/PasswordInput";
@@ -487,9 +487,7 @@ export default function TeamPage() {
           </div>
         </div>
 
-        {loading ? (
-          <ListSkeleton label="Loading your team" />
-        ) : filteredTeam.length === 0 ? (
+        {!loading && filteredTeam.length === 0 ? (
           <div className="p-10 text-center text-xs text-text-muted">{team.length === 0 ? "No one here yet. Invite your first team member." : "No one matches this view."}</div>
         ) : (
           <div className="overflow-x-auto">
@@ -503,6 +501,7 @@ export default function TeamPage() {
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading your team" columns={5} /> : (
               <tbody>
                 {filteredTeam.map((m) => {
                   const self = isSelf(m);
@@ -621,6 +620,7 @@ export default function TeamPage() {
                   );
                 })}
               </tbody>
+              )}
             </table>
           </div>
         )}

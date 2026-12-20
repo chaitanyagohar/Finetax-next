@@ -21,7 +21,7 @@ import {
   Users,
   Timer,
 } from "lucide-react";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { PendingRows } from "@/components/ui/Skeleton";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAll } from "@/lib/supabase/fetchAll";
 import { logAuditEvent } from "@/lib/audit";
@@ -809,9 +809,7 @@ export default function TimeTrackingPage() {
           )}
         </div>
 
-        {loading ? (
-          <ListSkeleton label="Loading office log sheet" />
-        ) : filteredLogs.length === 0 ? (
+        {!loading && filteredLogs.length === 0 ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <EmptyArt />
             <p className="text-xs text-text-muted">No time logged in this period.</p>
@@ -830,6 +828,7 @@ export default function TimeTrackingPage() {
                   <th className="text-right">Action</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading office log sheet" columns={isAdmin ? 7 : 6} /> : (
               <tbody>
                 {filteredLogs.slice(0, rowLimit).map((log) => {
                   const editable = canModify(log);
@@ -877,6 +876,7 @@ export default function TimeTrackingPage() {
                   );
                 })}
               </tbody>
+              )}
             </table>
             <ShowMore total={filteredLogs.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} />
           </div>
