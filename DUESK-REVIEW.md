@@ -1,12 +1,20 @@
 # Duesk by Oddlambda · Finetax-next
 
-This review branch uses the existing Next.js application and Supabase schema. It needs no new environment variables or database migrations. Keep the Express project and its database separate.
+This review branch uses the existing Next.js application and Supabase schema. It needs no new environment variables. Check the payment ledger before release. Keep the Express project and its database separate.
 
 ## Review on a phone
 
 Open the branch deployment at `/preview`. Vercel may ask for access to the project. The practice shown on this page is fictional. It needs no Duesk credentials. Select Nila Studio, mark the files received, send for review, approve and create a draft. Search for Kesar, export the filtered list, then reset. Reloading clears demo changes. No message, invoice or client record leaves the demo.
 
 On a configured deployment, `/login` shows the new sign-in screen. When a Vercel preview lacks the public Supabase settings, the staff login redirects to the sample. That fallback does not indicate that sign-in is configured.
+
+## Check the payment ledger before merging
+
+Confirm which Supabase project the preview uses. Make a verified backup before any schema work. Check the original schema and migrations through 060. In an isolated staging copy, run `supabase/migrations/061_invoice_payment_ledger.sql` as the migration owner. If the ledger exists, this validates the expected columns and refreshes the schema cache. It creates an empty ledger only if the table is missing and its checks find no evidence of earlier receipts. The checks cannot establish that an empty ledger is correct. Verify against bank and gateway records first.
+
+If any past payments exist, the table was moved, or the migration stops, restore and reconcile the original records first. Never clear balances or paid links to get past a check. Compare the dashboard, invoice receipts and Insights with known dated transactions and totals for a second firm. Test retries with a sandbox gateway. Deploy the verified database change separately before release. A Git merge alone cannot repair the database.
+
+While the ledger is unavailable, firm administrators may see visible invoice and time figures with collections marked unavailable. Other report failures have a retry option. Do not use a partial report for reconciliation. Review prior payment links that show paid without a matching receipt with the gateway before retrying them.
 
 ## Review with staging data
 

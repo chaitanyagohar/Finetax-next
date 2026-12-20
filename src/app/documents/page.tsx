@@ -34,7 +34,7 @@ import ClientPicker from "@/components/ui/ClientPicker";
 import TaskPicker from "@/components/tasks/TaskPicker";
 import { formatDate, localISODate } from "@/lib/format";
 import { EMAIL_RE } from "@/lib/validate";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { PendingRows } from "@/components/ui/Skeleton";
 import { EmptyArt } from "@/components/ui/Decor";
 import { useUrlIntent } from "@/lib/useUrlIntent";
 import { ROW_PAGE, ShowMore } from "@/components/ui/kit";
@@ -534,9 +534,7 @@ export default function DocumentsPage() {
           </span>
         </div>
 
-        {loading ? (
-          <ListSkeleton label="Loading document vault" />
-        ) : filteredDocuments.length === 0 ? (
+        {!loading && filteredDocuments.length === 0 ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <EmptyArt />
             <p className="text-xs text-text-muted">{documents.length === 0 ? "No documents yet. Upload your first file." : "No documents match these filters."}</p>
@@ -555,6 +553,7 @@ export default function DocumentsPage() {
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading document vault" columns={7} /> : (
               <tbody>
                 {filteredDocuments.slice(0, rowLimit).map((doc) => {
                   const busy = busyId === doc.id;
@@ -628,6 +627,7 @@ export default function DocumentsPage() {
                   );
                 })}
               </tbody>
+              )}
             </table>
             <ShowMore total={filteredDocuments.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} />
           </div>

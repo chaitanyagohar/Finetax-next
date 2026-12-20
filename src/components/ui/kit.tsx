@@ -63,9 +63,9 @@ export function Card({ title, icon: Icon, action, children, className = "", body
   bodyClassName?: string;
 }) {
   return (
-    <section className={`overflow-hidden rounded-xl border border-border bg-surface shadow-sm ${className}`}>
+    <section className={`min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-sm ${className}`}>
       {title && (
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-text-main">
             {Icon && <Icon className="h-4 w-4 text-text-muted" />}
             {title}
@@ -108,11 +108,11 @@ export function Stat({ label, value, hint, icon: Icon, tone = "default", href }:
           </span>
         )}
       </div>
-      <p className={`mt-1 text-2xl font-semibold tracking-tight tabular-nums ${t.value}`}>{value}</p>
+      <p className={`mt-1 text-2xl font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] ${t.value}`}>{value}</p>
       {hint && <p className="mt-1 text-[11px] text-text-muted">{hint}</p>}
     </>
   );
-  const cls = "block rounded-xl border border-border bg-surface p-4 shadow-sm";
+  const cls = "block min-w-0 rounded-xl border border-border bg-surface p-4 shadow-sm";
   return href ? (
     <Link href={href} className={`${cls} hover:border-accent/40`}>
       {body}

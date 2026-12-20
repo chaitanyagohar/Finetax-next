@@ -40,7 +40,7 @@ import ClientPicker, { clientLabel } from "@/components/ui/ClientPicker";
 import { compactINR, formatDate, formatINR, getInitials, localISODate } from "@/lib/format";
 import { GSTIN_RE, PAN_RE, STATE_OPTIONS, stateCodeFromGstin, stateCodeFromName, stateName } from "@/lib/gst";
 import { EMAIL_RE } from "@/lib/validate";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { PendingRows } from "@/components/ui/Skeleton";
 import { EmptyArt } from "@/components/ui/Decor";
 import CompliancePlanner from "@/components/compliance/CompliancePlanner";
 import PortalAccess from "@/components/portal/PortalAccess";
@@ -1051,9 +1051,7 @@ export default function ClientsPage() {
           </span>
         </div>
 
-        {loading ? (
-          <ListSkeleton label="Loading client directory" />
-        ) : filteredClients.length === 0 ? (
+        {!loading && filteredClients.length === 0 ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <EmptyArt />
             <p className="text-xs text-text-muted">
@@ -1075,6 +1073,7 @@ export default function ClientsPage() {
                   <th>Status</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading client directory" columns={8} /> : (
               <tbody>
                 {filteredClients.slice(0, rowLimit).map((c) => {
                   const due = outstandingByClient[c.id] || 0;
@@ -1135,6 +1134,7 @@ export default function ClientsPage() {
                   );
                 })}
               </tbody>
+              )}
             </table>
             <ShowMore total={filteredClients.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} />
           </div>

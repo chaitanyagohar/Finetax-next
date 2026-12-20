@@ -17,4 +17,6 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 & $Psql -U $User -d $Database -q -v ON_ERROR_STOP=1 -f "$here\01_two_firms.sql"
 if ($LASTEXITCODE -ne 0) { exit 1 }
 & $Psql -U $User -d $Database -qAt -v ON_ERROR_STOP=1 -f "$here\10_isolation.sql"
+if ($LASTEXITCODE -ne 0) { exit 1 }
+& $Psql -U $User -d $Database -qAt -v ON_ERROR_STOP=1 -f "$here\11_payment_reporting.sql"
 exit $LASTEXITCODE

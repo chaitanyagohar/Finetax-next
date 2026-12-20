@@ -145,6 +145,7 @@ export default function SettingsPage() {
   const isAdmin = !!currentUser?.isAdmin;
   const [supabase] = useState(() => createClient());
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Settings>(EMPTY);
@@ -172,7 +173,7 @@ export default function SettingsPage() {
   async function loadSettings() {
     setLoading(true);
     const { data: settings, error } = await supabase.from("firm_settings").select("*").maybeSingle();
-    if (error) showToast("error", "Could not load firm settings.");
+    setLoadFailed(!!error);
     if (settings) {
       const loaded: Settings = {
         firm_name: settings.firm_name || "",
@@ -314,7 +315,7 @@ export default function SettingsPage() {
 
   function handleSave(e?: React.FormEvent) {
     e?.preventDefault();
-    if (!isAdmin || saving) return;
+    if (!isAdmin || saving || loading || loadFailed) return;
     setFormError("");
     if (hasErrors) {
       setFormError("Please fix the highlighted fields before saving.");
@@ -334,15 +335,7 @@ export default function SettingsPage() {
     setFormError("");
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center gap-2 p-10 text-xs text-text-muted">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading practice configuration...
-      </div>
-    );
-  }
-
-  const disabled = !isAdmin;
+  const disabled = !isAdmin || loading || loadFailed;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-24">
@@ -354,7 +347,7 @@ export default function SettingsPage() {
           </h2>
           <p className="mt-1 text-xs text-text-muted">
             Firm identity, GST registration, document numbering and the bank details printed on every invoice.
-            {lastUpdated && ` Last updated ${new Date(lastUpdated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.`}
+            <span className="mt-1 block min-h-4">{lastUpdated && ` Last updated ${new Date(lastUpdated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.`}</span>
           </p>
         </div>
         {!isAdmin && (
@@ -364,6 +357,11 @@ export default function SettingsPage() {
         )}
       </div>
 
+      {loadFailed && !loading && (
+        <div role="alert" className="rounded-xl border border-border bg-surface p-4 text-sm">
+          Settings couldn’t be loaded. Editing is paused. <button onClick={loadSettings} className="underline">Try again</button>
+        </div>
+      )}
       {formError && (
         <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger/20 bg-danger/10 p-3 text-xs font-medium text-danger">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -371,7 +369,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <form onSubmit={handleSave} className="space-y-6 text-xs">
+      <form aria-busy={loading} inert={loading || loadFailed} onSubmit={handleSave} className="settings-fields space-y-6 text-xs">
         {/* SECTION 1: General Details */}
         <Section icon={Info} title="General identity & contact" subtitle="Printed on quotations, invoices and outgoing emails.">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -703,8 +701,8 @@ export default function SettingsPage() {
 
       {/* Sticky unsaved-changes bar */}
       {isAdmin && dirty && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur lg:left-64">
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+        <div className="settings-save fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur lg:left-64">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-xs font-semibold text-text-main">
               <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" /> You have unsaved changes
               {hasErrors && <span className="font-medium text-rose-600">· fix highlighted fields</span>}
@@ -776,7 +774,7 @@ export default function SettingsPage() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-20 right-5 z-[70] flex max-w-sm items-start gap-2 rounded-lg border px-4 py-3 text-xs font-semibold shadow-lg animate-scale-in ${
+          className={`fixed bottom-20 right-5 z-[70] flex max-w-[min(24rem,calc(100vw-2.5rem))] items-start gap-2 rounded-lg border px-4 py-3 text-xs font-semibold shadow-lg animate-scale-in ${
             toast.type === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-700"
           }`}
         >

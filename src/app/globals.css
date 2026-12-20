@@ -357,3 +357,43 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Keep the loaded layout in place while its data is being read. */
+.settings-fields[aria-busy="true"] :is(input, textarea, select),
+.dashboard[aria-busy="true"] .dashboard-hint,
+.dashboard .kpi-grid[aria-busy="true"] .dashboard-hint,
+.mc[aria-busy="true"] :is(.mc-summary strong, .mc-progress),
+.finance-panels[aria-busy="true"] > * {
+  color: transparent !important;
+  background: var(--color-border);
+  border-radius: .5rem;
+}
+.settings-fields[aria-busy="true"] :is(input, textarea)::placeholder { color: transparent; }
+.settings-fields[aria-busy="true"] :is(svg.absolute, input[type=checkbox]),
+.mc[aria-busy="true"] .mc-progress > *,
+.dashboard .kpi-grid[aria-busy="true"] .dashboard-hint > *,
+.finance-panels[aria-busy="true"] > * > * { visibility: hidden; }
+.dashboard .kpi-grid > * { min-width: 0; min-height: 8.5rem; }
+.kpi-grid[aria-busy="true"] .text-2xl { max-width: 100%; }
+.insights .kpi-grid > * { min-height: 8rem; }
+.insight-tabs button svg { flex-shrink: 0; }
+.insights table { min-width: 32rem; }
+.insights .kpi-grid > * > div:first-child { min-height: 2rem; }
+
+body:has(#notification-feed, .settings-save, [role="dialog"]) :is(.duesk-tour, button[aria-label="Open help"]) { visibility: hidden; }
+@media (max-width: 639px) {
+  .insights .hero-card { padding: 1rem; }
+  .insights .kpi-grid > * { padding: .875rem; }
+  .insights .kpi-grid .text-2xl, .dashboard .kpi-grid .text-2xl { font-size: clamp(1.075rem, 5vw, 1.45rem); }
+  .insight-tabs button { min-height: 2.75rem; }
+  .settings-save { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
+  .settings-save > div > div { width: 100%; }
+  .settings-save button { flex: 1; min-height: 2.75rem; }
+  .mc-period button:nth-child(2) { min-width: 0; font-size: .875rem; }
+  .mc-period { min-width: 0; }
+}
+@media (max-width: 374px) {
+  .insight-tabs button svg { display: none; }
+  .insight-tabs button { flex-wrap: wrap; font-size: .6875rem; }
+  .insights .kpi-grid > * > div:first-child, .dashboard .kpi-grid > * > div:first-child { flex-direction: column-reverse; }
+}

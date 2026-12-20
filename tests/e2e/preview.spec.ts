@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { loadMonth, pages } from "../../src/components/close/load";
 import { nextMonth, overdue, phase } from "../../src/components/close/model";
 import type { SessionUser } from "../../src/components/layout/navConfig";
+import { loadProfitability } from "../../src/lib/profitability";
 
 test("sample stays local and supports the full walkthrough on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
@@ -110,4 +111,46 @@ test("approved time is summed per task and billing outages suppress totals", asy
   expect(nextMonth("2027-01", -1)).toBe("2026-12");
   expect(await load(true)).toMatchObject({ billing: false, warning: true });
   expect(await load(false, false)).toMatchObject({ billing: false, warning: false });
+});
+
+test("a missing ledger preserves only verified invoice and time data for admins", async () => {
+  const queries: URL[] = [];
+  let code = "42P01";
+  const db = createClient("https://example.invalid", "test-only", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        queries.push(url);
+        const table = url.pathname.split("/").pop()!;
+        if (table === "practice_profitability") {
+          return Response.json({ code, message: 'relation "public.invoice_payments" does not exist' }, { status: 400 });
+        }
+        const data: Record<string, unknown> = {
+          invoices: { id: "i", client_id: "c", subtotal: "900.12" },
+          time_logs: { id: "t", user_id: "m", client_id: "c", hours: 1.5, is_billable: true },
+          clients: { id: "c", organization_name: "Nila Studio" },
+          member_rates: { user_id: "m", bill_rate: 800, cost_rate: 250 },
+          firm_members: { id: "m", name: "Mira", is_active: true },
+        };
+        return Response.json([data[table]], { headers: { "content-range": "0-0/1" } });
+      },
+    },
+  });
+  const load = (org?: string) => loadProfitability(db, org, "2026-12-01", "2026-12-19", new AbortController().signal);
+  await expect(load()).rejects.toThrow();
+  code = "42501";
+  await expect(load("firm")).rejects.toThrow();
+  expect(queries).toHaveLength(2);
+  code = "42P01";
+  const report = await load("firm");
+  expect(report.withoutPayments).toBe(true);
+  expect(report.clients[0]).toMatchObject({ revenue: 900.12, collected: null, hours: 1.5, cost: 375, margin: 525.12 });
+  expect(report.staff[0].billable_value).toBe(1200);
+  const direct = queries.filter(url => !url.pathname.includes("/rpc/"));
+  expect(direct).toHaveLength(4);
+  for (const url of direct) expect(url.searchParams.get("org_id")).toBe("eq.firm");
+  const invoices = direct.find(url => url.pathname.endsWith("/invoices"))!.searchParams;
+  expect(invoices.get("status")).toBe("not.in.(Draft,Cancelled)");
+  expect(invoices.getAll("date")).toEqual(["gte.2026-12-01", "lte.2026-12-19"]);
 });

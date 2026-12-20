@@ -31,7 +31,7 @@ import {
   ArrowRightLeft,
   Sparkles,
 } from "lucide-react";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { ListSkeleton, PendingCards, PendingRows } from "@/components/ui/Skeleton";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAll } from "@/lib/supabase/fetchAll";
 import { Task, Client, Profile, TaskStage } from "@/types/database";
@@ -1306,12 +1306,10 @@ export default function TasksPage() {
 
         {/* Keyed by view, so switching list / board / queue fades the new view in */}
         <div key={view} className="animate-content-in">
-        {loading ? (
-          <ListSkeleton label="Loading tasks" />
-        ) : view === "queue" ? (
+        {view === "queue" ? (
           /* ---------- Queue view ---------- */
           <div className="p-4">
-            <WorkQueue
+            {loading ? <ListSkeleton label="Loading work queue" /> : <WorkQueue
               tasks={tasks}
               team={team}
               me={me}
@@ -1321,7 +1319,7 @@ export default function TasksPage() {
               onOpen={(t) => openModal(t as TaskRow)}
               onChanged={() => loadData(false)}
               showToast={showToast}
-            />
+            />}
           </div>
         ) : view === "board" ? (
           /* ---------- Board view ---------- */
@@ -1336,10 +1334,10 @@ export default function TasksPage() {
                       <span className="flex items-center gap-1.5 text-[11px] font-semibold text-text-main">
                         <span className={`h-2 w-2 rounded-full ${STAGE_DOTS[s]}`} /> {s}
                       </span>
-                      <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-text-muted">{col.length}</span>
+                      <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-text-muted">{loading ? "…" : col.length}</span>
                     </div>
                     <div className="max-h-[65vh] space-y-2 overflow-y-auto">
-                      {shown.length === 0 ? <p className="px-1 py-4 text-center text-[11px] text-text-muted">No tasks</p> : shown.map((t) => <TaskCard key={t.id} t={t} />)}
+                      {loading ? <div className="skeleton h-28" /> : shown.length === 0 ? <p className="px-1 py-4 text-center text-[11px] text-text-muted">No tasks</p> : shown.map((t) => <TaskCard key={t.id} t={t} />)}
                       {s === "Approved" && col.length > 20 && <p className="px-1 text-center text-[10px] text-text-muted">Showing latest 20</p>}
                     </div>
                   </div>
@@ -1347,7 +1345,7 @@ export default function TasksPage() {
               })}
             </div>
           </div>
-        ) : filteredTasks.length === 0 ? (
+        ) : !loading && filteredTasks.length === 0 ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <EmptyArt />
             <p className="text-xs text-text-muted">{hasFilters ? "No tasks match these filters." : "No tasks in this view."}</p>
@@ -1355,6 +1353,7 @@ export default function TasksPage() {
         ) : (
           /* ---------- List view: cards on phones, a table from tablet width up ---------- */
           <>
+          {loading ? <PendingCards label="Loading tasks" /> : (
           <ul className="list-in divide-y divide-border md:hidden">
             {filteredTasks.slice(0, rowLimit).map((t) => {
               const done = t.stage === "Approved";
@@ -1395,6 +1394,7 @@ export default function TasksPage() {
               );
             })}
           </ul>
+          )}
           <div className="md:hidden"><ShowMore total={filteredTasks.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} /></div>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-xs">
@@ -1423,6 +1423,7 @@ export default function TasksPage() {
                   <th>Stage</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading tasks" columns={canBulk ? 9 : 8} /> : (
               <tbody>
                 {filteredTasks.slice(0, rowLimit).map((t) => {
                   const done = t.stage === "Approved";
@@ -1488,6 +1489,7 @@ export default function TasksPage() {
                   );
                 })}
               </tbody>
+              )}
             </table>
             <ShowMore total={filteredTasks.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} />
           </div>

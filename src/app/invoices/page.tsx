@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import {
   Search,
   Plus,
@@ -22,7 +22,7 @@ import {
   TrendingUp,
   Link2,
 } from "lucide-react";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { PendingCards, PendingRows } from "@/components/ui/Skeleton";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAll } from "@/lib/supabase/fetchAll";
 import { Client } from "@/types/database";
@@ -162,6 +162,8 @@ export default function InvoicesPage() {
 
   // Payments
   const [payments, setPayments] = useState<any[]>([]);
+  const paymentsRequest = useRef(0);
+  const [paymentsFailed, setPaymentsFailed] = useState(false);
   const [loadingPayments, setLoadingPayments] = useState(false);
   const [paymentTarget, setPaymentTarget] = useState<any | null>(null);
   const [payAmount, setPayAmount] = useState("");
@@ -253,12 +255,17 @@ export default function InvoicesPage() {
   }
 
   async function loadPayments(invoiceId: string) {
+    const request = ++paymentsRequest.current;
     setLoadingPayments(true);
-    const { data } = await supabase
+    setPaymentsFailed(false);
+    setPayments([]);
+    const { data, error } = await supabase
       .from("invoice_payments")
       .select("*")
       .eq("invoice_id", invoiceId)
       .order("paid_on", { ascending: false });
+    if (paymentsRequest.current !== request) return;
+    setPaymentsFailed(!!error);
     setPayments(data || []);
     setLoadingPayments(false);
   }
@@ -629,7 +636,7 @@ export default function InvoicesPage() {
     ]);
     setPaySaving(false);
 
-    if (error) return setPayError(error.message);
+    if (error) return setPayError("Payment could not be confirmed. Check the invoice history before retrying.");
 
     logAuditEvent("RECORD_PAYMENT", "INVOICES", paymentTarget.id, {
       invoiceNumber: paymentTarget.invoice_number,
@@ -788,9 +795,7 @@ export default function InvoicesPage() {
           </div>
         </div>
 
-        {loading ? (
-          <ListSkeleton label="Loading billing records" />
-        ) : filteredInvoices.length === 0 ? (
+        {!loading && filteredInvoices.length === 0 ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <EmptyArt />
             <p className="text-xs text-text-muted">{invoices.length === 0 ? "No invoices generated yet." : "No invoices match this view."}</p>
@@ -798,6 +803,7 @@ export default function InvoicesPage() {
         ) : (
           <>
           {/* Phones: one card per invoice; the table starts at tablet width */}
+          {loading ? <PendingCards label="Loading billing records" /> : (
           <ul className="list-in divide-y divide-border md:hidden">
             {filteredInvoices.slice(0, rowLimit).map((i) => {
               const st = statusOf(i);
@@ -856,6 +862,7 @@ export default function InvoicesPage() {
               );
             })}
           </ul>
+          )}
           <div className="md:hidden"><ShowMore total={filteredInvoices.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} /></div>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-xs">
@@ -872,6 +879,7 @@ export default function InvoicesPage() {
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading billing records" columns={9} /> : (
               <tbody>
                 {filteredInvoices.slice(0, rowLimit).map((i) => {
                   const st = statusOf(i);
@@ -943,6 +951,7 @@ export default function InvoicesPage() {
                   );
                 })}
               </tbody>
+              )}
             </table>
             <ShowMore total={filteredInvoices.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} />
           </div>
@@ -1317,7 +1326,7 @@ export default function InvoicesPage() {
                       )}
                       <button
                         type="button"
-                        onClick={() => openPayment(editingInvoice)}
+                        disabled={loadingPayments || paymentsFailed} onClick={() => openPayment(editingInvoice)}
                         className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
                       >
                         <Plus className="h-3.5 w-3.5" /> Record payment
@@ -1335,6 +1344,8 @@ export default function InvoicesPage() {
                 <div className="flex items-center gap-2 text-xs text-text-muted">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading payments...
                 </div>
+              ) : paymentsFailed ? (
+                <div role="alert" className="text-sm text-danger">Payment history couldn’t be loaded. <button type="button" className="underline" onClick={() => loadPayments(editingInvoice.id)}>Try again</button></div>
               ) : payments.length === 0 ? (
                 <p className="text-xs italic text-text-muted">No payments recorded yet.</p>
               ) : (

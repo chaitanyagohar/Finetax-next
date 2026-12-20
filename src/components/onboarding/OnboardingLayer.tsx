@@ -204,7 +204,7 @@ export default function OnboardingLayer({ user }: { user: SessionUser }) {
       )}
 
       {!active && prompt && !open && (
-        <div className="ob-panel-in fixed bottom-20 left-4 z-[70] w-80 rounded-xl border border-slate-200 bg-white p-4 shadow-2xl">
+        <div className="ob-panel-in fixed bottom-20 left-4 z-[70] w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-4 shadow-2xl">
           <p className="flex items-center gap-2 text-sm font-semibold text-navy">
             <Compass className="h-4 w-4" /> New to {TOURS[prompt].title}?
           </p>
@@ -232,9 +232,9 @@ export default function OnboardingLayer({ user }: { user: SessionUser }) {
       )}
 
       {!active && (
-        <div className="fixed bottom-4 left-4 z-[70]">
+        <div className="duesk-tour fixed bottom-4 left-4 z-[70]">
           {open && (
-            <div className="ob-panel-in mb-3 w-[22rem] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
+            <div className="ob-panel-in mb-3 w-[22rem] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-2xl">
               <div className="flex items-start justify-between gap-3 px-4 pb-3 pt-4">
                 <div>
                   <DueskLogo size={22} />

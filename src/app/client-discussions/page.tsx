@@ -30,7 +30,7 @@ import { useCurrentUser } from "@/components/layout/UserContext";
 import { Modal, ConfirmDialog } from "@/components/ui/Modal";
 import ClientPicker, { clientLabel } from "@/components/ui/ClientPicker";
 import { formatDate, getInitials, localISODate } from "@/lib/format";
-import { ListSkeleton } from "@/components/ui/Skeleton";
+import { PendingCards, PendingRows } from "@/components/ui/Skeleton";
 import { EmptyArt } from "@/components/ui/Decor";
 import { useUrlIntent } from "@/lib/useUrlIntent";
 import { ROW_PAGE, ShowMore } from "@/components/ui/kit";
@@ -513,9 +513,7 @@ export default function ClientDiscussionsPage() {
           </div>
         </div>
 
-        {loading ? (
-          <ListSkeleton label="Loading client discussions" />
-        ) : sortedDiscussions.length === 0 ? (
+        {!loading && sortedDiscussions.length === 0 ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <EmptyArt />
             <p className="text-xs text-text-muted">{discussions.length === 0 ? "No discussions logged yet." : "No discussions match this view."}</p>
@@ -523,6 +521,7 @@ export default function ClientDiscussionsPage() {
         ) : (
           <>
           {/* Phones: one card per discussion (tap to open); the table starts at tablet width */}
+          {loading ? <PendingCards label="Loading client discussions" /> : (
           <ul className="list-in divide-y divide-border md:hidden">
             {sortedDiscussions.slice(0, rowLimit).map((d) => {
               const c = clientById[clientIdOf(d)];
@@ -544,6 +543,7 @@ export default function ClientDiscussionsPage() {
               );
             })}
           </ul>
+          )}
           <div className="md:hidden"><ShowMore total={sortedDiscussions.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} /></div>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-xs">
@@ -557,6 +557,7 @@ export default function ClientDiscussionsPage() {
                   <th className="text-right">Action</th>
                 </tr>
               </thead>
+              {loading ? <PendingRows label="Loading client discussions" columns={6} /> : (
               <tbody>
                 {sortedDiscussions.slice(0, rowLimit).map((d) => {
                   const c = clientById[clientIdOf(d)];
@@ -607,6 +608,7 @@ export default function ClientDiscussionsPage() {
                   );
                 })}
               </tbody>
+              )}
             </table>
             <ShowMore total={sortedDiscussions.length} shown={rowLimit} onMore={() => setRowLimit((n) => n + ROW_PAGE)} />
           </div>

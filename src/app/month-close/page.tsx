@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useCurrentUser } from "@/components/layout/UserContext";
+import { hasFeature } from "@/lib/features";
 import { istDate } from "@/lib/format";
 import { loadMonth } from "@/components/close/load";
 import Board from "@/components/close/Board";
@@ -49,20 +50,23 @@ export default function MonthClose() {
         </button>
       </div>
     );
-  if (!data) return <p role="status">Checking tasks and deadlines…</p>;
+
   return (
     <>
-      {data.warning && (
+      {!data && <span role="status" className="sr-only">Checking tasks and deadlines…</span>}
+      {data?.warning && (
         <p role="alert" className="mb-4 text-sm text-danger">
           Billing is unavailable. Check unbilled time in Practice insights.
         </p>
       )}
       <Board
-        jobs={data.jobs}
+        key={month + String(data?.billing)}
+        pending={!data}
+        jobs={data?.jobs ?? []}
         today={today}
         month={month}
         changeMonth={refresh}
-        billing={data.billing}
+        billing={data?.billing ?? (user.isAdmin && hasFeature(user, "insights"))}
         canExport={user.isAdmin || !!user.permissions?.includes("export_data")}
       />
     </>

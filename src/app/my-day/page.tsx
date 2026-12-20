@@ -268,9 +268,14 @@ export default function MyDayPage() {
           }
         >
           {loading ? (
-            <div className="space-y-2 p-4">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="skeleton h-12" />
+            <div role="status" aria-label="Loading your tasks">
+              <div className="skeleton mx-4 my-3 h-3 w-24" />
+              {[0, 1, 2, 3].map(i => (
+                <div key={i} className="flex items-center gap-3 border-t border-border px-4 py-3">
+                  <div className="skeleton h-4 w-4 rounded-full" />
+                  <div className="flex-1 space-y-2"><div className="skeleton h-3 w-3/4" /><div className="skeleton h-3 w-1/2" /></div>
+                  <div className="skeleton h-7 w-12" />
+                </div>
               ))}
             </div>
           ) : (mine || []).length === 0 ? (

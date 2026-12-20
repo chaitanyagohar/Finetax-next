@@ -8,6 +8,7 @@ import { type Job, describes, nextMonth, overdue, phase } from "./model";
 
 type Props = {
   jobs: Job[];
+  pending?: boolean;
   today: string;
   month: string;
   changeMonth: (month: string) => void;
@@ -42,7 +43,7 @@ const sampleLabel: Record<string, string> = {
   Unassigned: "Assign to Mira",
 };
 
-export default function Board({ jobs, month, today, billing, canExport, changeMonth, sampleAction }: Props) {
+export default function Board({ pending = false, jobs, month, today, billing, canExport, changeMonth, sampleAction }: Props) {
   const [filter, setFilter] = useState("All tasks");
   const [query, setQuery] = useState("");
   const [active, setActive] = useState("");
@@ -119,7 +120,7 @@ export default function Board({ jobs, month, today, billing, canExport, changeMo
     );
   }
   return (
-    <div className="mc">
+    <div className="mc" aria-busy={pending}>
       <header className="mc-head">
         <div>
           <p className="mc-cap">Compliance &amp; work</p>
@@ -148,7 +149,7 @@ export default function Board({ jobs, month, today, billing, canExport, changeMo
           )}
         </div>
       </header>
-      <section className="mc-summary" aria-label="Filter by priority">
+      <section inert={pending} className="mc-summary" aria-label="Filter by priority">
         {metricKeys.map((key) => {
           const matches = jobs.filter(filters[key]);
           const value =
@@ -156,19 +157,19 @@ export default function Board({ jobs, month, today, billing, canExport, changeMo
           return (
             <button key={key} aria-pressed={key === filter} onClick={() => choose(key)}>
               <span>{key}</span>
-              <strong>{value}</strong>
+              <strong>{pending ? "…" : value}</strong>
             </button>
           );
         })}
       </section>
-      <div className="mc-progress">
+      <div className="mc-progress" aria-hidden={pending}>
         <strong>
           {approved} of {jobs.length} approved
         </strong>
         <progress max={jobs.length || 1} value={approved} aria-label="Approved tasks" />
         <span>{jobs.length ? Math.round((approved / jobs.length) * 100) : 0}%</span>
       </div>
-      <div className="mc-body">
+      <div className="mc-body" inert={pending}>
         <section className="mc-table" id="register" aria-label="Task register">
           <div className="mc-tools">
             <label>
@@ -232,7 +233,14 @@ export default function Board({ jobs, month, today, billing, canExport, changeMo
               Show more · {visible.length - limit} left
             </button>
           )}
-          {!visible.length && (
+          {pending && [0,1,2,3,4,5].map(i => (
+            <div className="mc-row" aria-hidden key={i}>
+              <span className="space-y-2"><span className="skeleton block h-3 w-2/3" /><span className="skeleton block h-3 w-1/2" /></span>
+              <span className="skeleton block h-5 w-20" />
+              <span className="skeleton block h-6 w-24" />
+            </div>
+          ))}
+          {!pending && !visible.length && (
             <div className="mc-empty">
               <b>{jobs.length ? "No matches" : "No tasks due this month"}</b>
               {jobs.length ? (
@@ -250,6 +258,13 @@ export default function Board({ jobs, month, today, billing, canExport, changeMo
             </div>
           )}
         </section>
+        {pending && (
+          <aside className="mc-detail space-y-5" aria-hidden>
+            <div className="skeleton h-6 w-24" /><div className="skeleton h-7 w-3/4" />
+            {[0,1,2,3,4].map(n => <div key={n} className="skeleton h-4" />)}
+            <div className="skeleton h-11" />
+          </aside>
+        )}
         {selected && (
           <aside ref={details} className="mc-detail" tabIndex={-1} aria-label="Selected task">
             <div className="mc-between">
