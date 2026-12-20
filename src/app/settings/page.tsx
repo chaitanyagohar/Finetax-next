@@ -227,6 +227,7 @@ export default function SettingsPage() {
   const errors = useMemo(() => {
     const n = normalise(form);
     const e: Partial<Record<keyof Settings, string>> = {};
+    if (loading || loadFailed) return e;
     if (!n.firm_name.trim()) e.firm_name = "Firm name is required";
     if (n.email && !EMAIL_RE.test(n.email.trim())) e.email = "Enter a valid email";
     if (n.gstin && !GSTIN_RE.test(n.gstin)) e.gstin = "15 characters, e.g. 07ABCDE1234F1Z5";
@@ -240,7 +241,7 @@ export default function SettingsPage() {
     if (!(n.default_gst_rate >= 0 && n.default_gst_rate <= 100)) e.default_gst_rate = "Between 0 and 100";
     if (n.default_sac && !/^\d{4,8}$/.test(n.default_sac)) e.default_sac = "4 to 8 digits, e.g. 998231";
     return e;
-  }, [form]);
+  }, [form, loading, loadFailed]);
 
   const hasErrors = Object.keys(errors).length > 0;
 
@@ -483,11 +484,12 @@ export default function SettingsPage() {
                   className={`${inputClass} font-mono ${errors[p.key] ? "border-rose-300" : ""}`}
                 />
                 <FieldError message={errors[p.key]} />
-                {!disabled && (
+                {isAdmin && (
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {PREFIX_TOKENS.map((t) => (
                       <button
                         key={t.token}
+                        disabled={disabled}
                         type="button"
                         title={t.hint}
                         onClick={() => appendToken(p.key, t.token)}

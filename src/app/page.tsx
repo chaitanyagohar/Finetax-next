@@ -741,9 +741,6 @@ export default function DashboardPage() {
         /* ================= ADMIN EAGLE'S EYE VIEW ================= */
         <>
           {/* Primary KPIs */}
-          {!financeBusy && !finance && (
-            <p role="alert" className="rounded-xl border border-border bg-surface p-4 text-sm">Billing totals are unavailable. <button className="underline" onClick={() => loadFinance(dateFilter)}>Retry</button></p>
-          )}
           <div data-tour="dash-kpis" aria-busy={loading || financeBusy} className="kpi-grid grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard
               label={`Billed · ${DATE_FILTER_LABELS[dateFilter]}`}
@@ -751,7 +748,7 @@ export default function DashboardPage() {
               icon={IndianRupee}
               tone="navy"
               href="/invoices"
-              sub={finance && `${finance?.billed_count || 0} issued invoice${finance?.billed_count === 1 ? "" : "s"}`}
+              sub={finance ? `${finance.billed_count || 0} issued invoice${finance.billed_count === 1 ? "" : "s"}` : "—"}
             />
             <KpiCard
               label={`Collected · ${DATE_FILTER_LABELS[dateFilter]}`}
@@ -759,16 +756,16 @@ export default function DashboardPage() {
               icon={CheckCircle2}
               tone="emerald"
               href="/invoices"
-              sub={finance &&
+              sub={finance ? (
                 <div className="space-y-1.5">
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-alt">
                     <div className="h-full rounded-full bg-emerald-500" style={{ width: `${collectionRate}%` }} />
                   </div>
                   <span className="font-medium text-emerald-700">
-                    {finance?.payments_count || 0} payment{finance?.payments_count === 1 ? "" : "s"} received · {collectionRate}% of the amount billed in this period
+                    {finance.payments_count || 0} received · {collectionRate}% of billed
                   </span>
                 </div>
-              }
+              ) : "—"}
             />
             <KpiCard
               label="Receivables (balance due)"
@@ -776,12 +773,12 @@ export default function DashboardPage() {
               icon={Wallet}
               tone="amber"
               href="/invoices"
-              sub={finance &&
+              sub={finance ? (
                 <span>
                   {finance?.outstanding_count || 0} invoices
                   {overdueReceivables > 0 && <span className="font-semibold text-rose-600"> · {compactINR(overdueReceivables)} overdue</span>}
                 </span>
-              }
+              ) : "—"}
             />
             <KpiCard
               label="Firm overdue work"
@@ -789,10 +786,13 @@ export default function DashboardPage() {
               icon={AlertCircle}
               tone="rose"
               onClick={() => setIsOverdueDrawerOpen(true)}
-              sub={<span className="font-semibold text-rose-600">Click to inspect overdue files →</span>}
+              sub={<span className="font-semibold text-rose-600">View overdue files →</span>}
             />
           </div>
 
+          {!financeBusy && !finance && (
+            <p role="alert" className="rounded-xl border border-border bg-surface p-4 text-sm">Billing totals are unavailable. <button className="underline" onClick={() => loadFinance(dateFilter)}>Retry</button></p>
+          )}
           {/* Secondary KPIs */}
           <div aria-busy={loading} className="kpi-grid grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard

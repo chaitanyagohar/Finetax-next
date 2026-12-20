@@ -834,7 +834,7 @@ function LeadsPage() {
             )}
           </div>
           <span className="text-[11px] text-text-muted lg:ml-auto">
-            Showing {filteredLeads.length} of {leads.length}
+            {loading ? "Loading…" : `Showing ${filteredLeads.length} of ${leads.length}`}
           </span>
         </div>
 

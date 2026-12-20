@@ -373,6 +373,9 @@
 .mc[aria-busy="true"] .mc-progress > *,
 .dashboard .kpi-grid[aria-busy="true"] .dashboard-hint > *,
 .finance-panels[aria-busy="true"] > * > * { visibility: hidden; }
+.dashboard .dashboard-hint { min-height: 2lh; }
+.dashboard [data-tour="dash-kpis"] > :nth-child(2) .dashboard-hint { min-height: calc(2lh + .75rem); }
+.kpi-grid[aria-busy="true"] > * > p:last-child > * { visibility: hidden; }
 .dashboard .kpi-grid > * { min-width: 0; min-height: 8.5rem; }
 .kpi-grid[aria-busy="true"] .text-2xl { max-width: 100%; }
 .insights .kpi-grid > * { min-height: 8rem; }

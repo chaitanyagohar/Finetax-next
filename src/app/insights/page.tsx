@@ -250,13 +250,24 @@ function InsightsPage() {
 
   if (!user?.isAdmin && !user?.permissions?.includes("see_profitability")) return null;
   const isAdmin = !!user?.isAdmin;
+  const partial = tab === "profit" && profit?.withoutPayments;
 
   return (
     <div className="insights space-y-5">
       <PageHeader
         icon={LineChart}
         title="Practice insights"
-        subtitle="Where the firm earns, where time goes, and what is waiting to be billed."
+        subtitle={
+          <span className="grid">
+            <span className={`col-start-1 row-start-1 ${partial ? "invisible" : ""}`}>
+              Where the firm earns, where time goes, and what is waiting to be billed.
+            </span>
+            <span role="status" className={`col-start-1 row-start-1 text-amber-900 ${partial ? "" : "invisible"}`}>
+              Collection history is unavailable. Only visible invoices and time are shown.{" "}
+              <button type="button" className="font-semibold underline underline-offset-2" onClick={() => void loadProfit()}>Retry</button>
+            </span>
+          </span>
+        }
         actions={(tab === "profit" || tab === "review") &&
           <select aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} className={`${field.input} w-auto py-1.5 text-xs`}>
             {PERIODS.map((p) => (
@@ -276,7 +287,11 @@ function InsightsPage() {
               className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-md px-1 py-2 sm:px-3 ${tab === key ? "bg-surface text-text-main shadow-sm" : "text-text-muted hover:text-text-main"}`}
             >
               <Icon className="h-3.5 w-3.5" /> {label}
-              {key === "unbilled" && unbilledByClient.length > 0 && <Pill tone="accent">{unbilledByClient.length}</Pill>}
+              {key === "unbilled" && (
+                <span className={unbilledByClient.length ? "" : "invisible"}>
+                  <Pill tone="accent">{unbilledByClient.length || "00"}</Pill>
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -304,23 +319,16 @@ function InsightsPage() {
           <>
             <div aria-busy={!profit} className="kpi-grid grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
               <Stat label="Invoiced (before GST)" value={compactINR(totals.revenue)} icon={Receipt} tone="info" hint={`${formatDate(from)} to ${formatDate(to)}`} />
-              <Stat label="Collected" value={profit?.withoutPayments ? "—" : compactINR(totals.collected)} hint={profit?.withoutPayments ? "Unavailable" : undefined} icon={BadgeIndianRupee} tone="good" />
+              <Stat label="Collected" value={profit?.withoutPayments ? "—" : compactINR(totals.collected)} hint={profit?.withoutPayments ? "Unavailable" : "By payment date"} icon={BadgeIndianRupee} tone="good" />
               <Stat label="Cost of time" value={compactINR(totals.cost)} icon={Clock3} hint={`${hrs(totals.hours)} logged`} />
               <Stat
                 label="Margin"
                 value={compactINR(totals.margin)}
                 icon={totals.margin >= 0 ? TrendingUp : TrendingDown}
                 tone={totals.margin >= 0 ? "good" : "bad"}
-                hint={`${Math.round(totals.billableShare * 100)}% of hours billable`}
+                hint={`${Math.round(totals.billableShare * 100)}% billable`}
               />
             </div>
-
-            {profit?.withoutPayments && (
-              <div role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-xs text-amber-950">
-                Collection history is unavailable. This report uses visible invoices and time entries only.
-                <button type="button" className="ml-2 font-semibold underline" onClick={() => void loadProfit()}>Retry</button>
-              </div>
-            )}
 
             <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
               <Card title="Clients" icon={UsersRound} bodyClassName="">

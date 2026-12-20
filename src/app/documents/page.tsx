@@ -530,7 +530,7 @@ export default function DocumentsPage() {
             </select>
           </div>
           <span className="text-[11px] text-text-muted lg:ml-auto">
-            Showing {filteredDocuments.length} of {documents.length}
+            {loading ? "Loading…" : `Showing ${filteredDocuments.length} of ${documents.length}`}
           </span>
         </div>
 

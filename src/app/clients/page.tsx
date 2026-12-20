@@ -1047,7 +1047,7 @@ export default function ClientsPage() {
             </select>
           </div>
           <span className="text-[11px] text-text-muted lg:ml-auto">
-            Showing {filteredClients.length} of {stats.total}
+            {loading ? "Loading…" : `Showing ${filteredClients.length} of ${stats.total}`}
           </span>
         </div>
 

@@ -317,7 +317,7 @@ export default function OwnerConsolePage() {
               className="w-full rounded-lg border border-border bg-surface py-2 pl-9 pr-3 text-xs shadow-sm outline-none focus:border-navy"
             />
           </div>
-          <span className="ml-auto text-[11px] text-text-muted">{visible.length} shown</span>
+          <span className="ml-auto text-[11px] text-text-muted">{loading ? "Loading…" : `${visible.length} shown`}</span>
         </div>
 
         {!loading && visible.length === 0 ? (

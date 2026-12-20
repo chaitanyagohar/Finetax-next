@@ -469,7 +469,7 @@ export default function ClientDiscussionsPage() {
               />
             </div>
             <span className="text-[11px] text-text-muted lg:ml-auto">
-              Showing {sortedDiscussions.length} of {discussions.length}
+              {loading ? "Loading…" : `Showing ${sortedDiscussions.length} of ${discussions.length}`}
             </span>
           </div>
           <div className="flex flex-wrap gap-2">

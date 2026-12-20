@@ -1245,7 +1245,7 @@ export default function TasksPage() {
                 />
               </div>
               <span className="text-[11px] text-text-muted lg:ml-auto">
-                Showing {filteredTasks.length} of {scopedTasks.length}
+                {loading ? "Loading…" : `Showing ${filteredTasks.length} of ${scopedTasks.length}`}
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
